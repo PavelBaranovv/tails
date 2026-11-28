@@ -2,8 +2,8 @@ package ru.spbpu.tails.auth;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import ru.spbpu.tails.auth.dto.LoginRequest;
-import ru.spbpu.tails.auth.dto.LoginResponse;
+import ru.spbpu.tails.auth.dto.request.LoginRequest;
+import ru.spbpu.tails.auth.dto.response.LoginResponse;
 import ru.spbpu.tails.auth.exception.InvalidCredentialsException;
 import ru.spbpu.tails.common.entity.Shelter;
 import ru.spbpu.tails.common.entity.ShelterStatus;
