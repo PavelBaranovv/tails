@@ -1,9 +1,4 @@
-const SHELTER_EMAIL = "shelter@tails.local"
-const ADMIN_EMAIL = "admin@tails.local"
-const ACCOUNT_PASSWORD = "password123"
 const SESSION_KEY = "tails.shelter"
-
-export const SHELTER_NAME = "Добрые лапы"
 
 export type AccountRole = "SHELTER" | "ADMIN"
 
@@ -11,45 +6,90 @@ export type ShelterSession = {
   name: string
   email: string
   role: AccountRole
+  token: string
 }
 
-export function loginShelter(email: string, password: string) {
-  const normalized = email.trim().toLowerCase()
-  const session: ShelterSession | null =
-    normalized === ADMIN_EMAIL && password === ACCOUNT_PASSWORD
-      ? { name: "Администратор", email: ADMIN_EMAIL, role: "ADMIN" }
-      : normalized === SHELTER_EMAIL && password === ACCOUNT_PASSWORD
-        ? { name: SHELTER_NAME, email: SHELTER_EMAIL, role: "SHELTER" }
-        : null
-  if (!session) {
-    return null
+type JwtClaims = {
+  sub?: string
+  role?: string
+}
+
+export async function loginShelter(email: string, password: string) {
+  let response: Response
+  try {
+    response = await fetch("/api/v1/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: email.trim(), password }),
+    })
+  } catch {
+    throw new Error("Не удалось связаться с сервером.")
   }
-  sessionStorage.setItem(SESSION_KEY, JSON.stringify(session))
-  return session.role
+
+  if (response.status === 401 || response.status === 400) {
+    throw new Error("Неверный email или пароль")
+  }
+  if (response.status === 429) {
+    throw new Error("Слишком много попыток входа. Попробуйте позже.")
+  }
+  if (!response.ok) {
+    throw new Error("Не удалось войти. Попробуйте позже.")
+  }
+
+  const body = (await response.json()) as { token?: string }
+  if (!body.token) {
+    throw new Error("Не удалось войти. Попробуйте позже.")
+  }
+
+  const claims = decodeJwt(body.token)
+  const role: AccountRole = claims.role === "ADMIN" ? "ADMIN" : "SHELTER"
+  const session: ShelterSession = {
+    name: claims.sub ?? email.trim(),
+    email: claims.sub ?? email.trim(),
+    role,
+    token: body.token,
+  }
+  saveSession(session)
+
+  if (role === "SHELTER") {
+    const name = await shelterName(body.token)
+    if (name) {
+      saveSession({ ...session, name })
+    }
+  }
+
+  return role
 }
 
 export function getShelterSession(): ShelterSession | null {
-  const raw = sessionStorage.getItem(SESSION_KEY)
+  const raw = localStorage.getItem(SESSION_KEY)
   if (!raw) {
     return null
   }
   try {
     const parsed = JSON.parse(raw) as Partial<ShelterSession>
-    if (!parsed.name || !parsed.email) {
+    if (!parsed.name || !parsed.email || !parsed.token) {
       return null
     }
     return {
       name: parsed.name,
       email: parsed.email,
       role: parsed.role === "ADMIN" ? "ADMIN" : "SHELTER",
+      token: parsed.token,
     }
   } catch {
     return null
   }
 }
 
+export function authHeaders(): Record<string, string> {
+  const session = getShelterSession()
+  return session ? { Authorization: `Bearer ${session.token}` } : {}
+}
+
 export function logoutShelter() {
-  sessionStorage.removeItem(SESSION_KEY)
+  localStorage.removeItem(SESSION_KEY)
+  window.dispatchEvent(new Event("tails-shelter-session"))
 }
 
 export function updateShelterSessionName(name: string) {
@@ -57,6 +97,38 @@ export function updateShelterSessionName(name: string) {
   if (!session) {
     return
   }
-  sessionStorage.setItem(SESSION_KEY, JSON.stringify({ ...session, name }))
+  saveSession({ ...session, name })
+}
+
+function saveSession(session: ShelterSession) {
+  localStorage.setItem(SESSION_KEY, JSON.stringify(session))
   window.dispatchEvent(new Event("tails-shelter-session"))
+}
+
+async function shelterName(token: string) {
+  try {
+    const response = await fetch("/api/v1/shelter/profile", {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    if (!response.ok) {
+      return null
+    }
+    const profile = (await response.json()) as { name?: string }
+    return profile.name ?? null
+  } catch {
+    return null
+  }
+}
+
+function decodeJwt(token: string): JwtClaims {
+  try {
+    const payload = token.split(".")[1]
+    if (!payload) {
+      return {}
+    }
+    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/"))
+    return JSON.parse(json) as JwtClaims
+  } catch {
+    return {}
+  }
 }

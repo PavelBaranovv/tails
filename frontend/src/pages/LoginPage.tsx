@@ -8,17 +8,21 @@ function LoginPage() {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [error, setError] = useState("")
+  const [pending, setPending] = useState(false)
   const navigate = useNavigate()
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault()
-    const role = loginShelter(email, password)
-    if (!role) {
-      setError("Неверный email или пароль")
-      return
+    setPending(true)
+    try {
+      const role = await loginShelter(email, password)
+      setError("")
+      navigate(role === "ADMIN" ? "/admin/shelters" : "/shelter/pets")
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Не удалось войти. Попробуйте позже.")
+    } finally {
+      setPending(false)
     }
-    setError("")
-    navigate(role === "ADMIN" ? "/admin/shelters" : "/shelter/pets")
   }
 
   return (
@@ -52,7 +56,9 @@ function LoginPage() {
               />
             </label>
             {error && <p className="login__error">{error}</p>}
-            <button type="submit">Войти</button>
+            <button type="submit" disabled={pending}>
+              Войти
+            </button>
           </form>
           <p className="login__register">
             Приют ещё не зарегистрирован? <Link to="/register">Подать заявку</Link>
