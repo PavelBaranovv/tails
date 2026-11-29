@@ -1,4 +1,7 @@
-package ru.spbpu.tails.common.notifiication;
+package ru.spbpu.tails.common.notification;
 
-public class NotificationPublisher {
+import ru.spbpu.tails.common.dto.RegistrationApprovedEvent;
+
+public interface NotificationPublisher {
+    void publish(RegistrationApprovedEvent event);
 }

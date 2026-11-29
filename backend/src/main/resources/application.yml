@@ -9,6 +9,11 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: guest
+    password: guest
 
 jwt:
   secret: "g/7wRAfvk1pHLIsisr0tM8wMNdOp8lD1+si0um/yLuljUQPLPw8B0/B2TrsAUWtz"
@@ -21,3 +26,8 @@ resilience4j:
         limitForPeriod: 5
         limitRefreshPeriod: 1m
         timeoutDuration: 0
+
+app:
+  rabbitmq:
+    exchange: tails.exchange
+    routing-key: registration.approved
