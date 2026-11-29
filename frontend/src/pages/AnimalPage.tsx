@@ -1,5 +1,6 @@
+import { useEffect, useState } from "react"
 import { Link, useLocation, useParams } from "react-router-dom"
-import { ageInMonths, formatAge, getAnimal, sexLabel, speciesLabel } from "../api/animals"
+import { ageInMonths, formatAge, getAnimal, sexLabel, speciesLabel, type AnimalCard } from "../api/animals"
 import SiteHeader from "./SiteHeader.tsx"
 import "./AnimalPage.css"
 
@@ -16,14 +17,37 @@ function AnimalPage() {
       : backTo === "/shelter/pets"
         ? "← Назад к питомцам"
         : "← Назад к каталогу"
-  const animal = getAnimal(Number(params.id))
+  const [animal, setAnimal] = useState<AnimalCard | null>(null)
+  const [missing, setMissing] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    setAnimal(null)
+    setMissing(false)
+    getAnimal(Number(params.id))
+      .then((found) => {
+        if (cancelled) {
+          return
+        }
+        setAnimal(found)
+        setMissing(found == null)
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setMissing(true)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [params.id])
 
   if (!animal) {
     return (
       <div className="catalog-page">
         <SiteHeader />
         <main className="profile">
-          <p>Животное не найдено.</p>
+          <p>{missing ? "Животное не найдено." : "Загрузка..."}</p>
           <Link to={backTo}>{backLabel}</Link>
         </main>
       </div>
@@ -41,10 +65,11 @@ function AnimalPage() {
         </Link>
         <div className="profile__top">
           <div className="profile__gallery">
-            <img className="profile__photo" src={animal.photoUrl} alt={animal.name} />
-            <div className="profile__thumbs">
-              <img src={animal.photoUrl} alt="" />
-            </div>
+            {animal.photoUrl ? (
+              <img className="profile__photo" src={animal.photoUrl} alt={animal.name} />
+            ) : (
+              <div className="profile__photo" />
+            )}
           </div>
           <section className="profile__card">
             <h1>{animal.name}</h1>

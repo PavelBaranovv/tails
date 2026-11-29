@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import { Link, useLocation, useParams } from "react-router-dom"
 import { createApplication, type Application } from "../api/applications"
 import {
@@ -15,18 +15,41 @@ import "./ApplicationPage.css"
 function ApplicationPage() {
   const params = useParams()
   const location = useLocation()
-  const animal = getAnimal(Number(params.id))
+  const [animal, setAnimal] = useState<AnimalCard | null>(null)
+  const [missing, setMissing] = useState(false)
   const [name, setName] = useState("")
   const [phone, setPhone] = useState("")
   const [error, setError] = useState("")
   const [created, setCreated] = useState<Application | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setAnimal(null)
+    setMissing(false)
+    getAnimal(Number(params.id))
+      .then((found) => {
+        if (cancelled) {
+          return
+        }
+        setAnimal(found)
+        setMissing(found == null)
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setMissing(true)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [params.id])
 
   if (!animal) {
     return (
       <div className="application-page">
         <SiteHeader />
         <main className="application">
-          <p>Животное не найдено.</p>
+          <p>{missing ? "Животное не найдено." : "Загрузка..."}</p>
           <Link to="/">Назад к каталогу</Link>
         </main>
       </div>
@@ -49,6 +72,7 @@ function ApplicationPage() {
     setCreated(
       createApplication({
         animalId: animal!.id,
+        animalName: animal!.name,
         applicantName,
         applicantPhone,
       }),

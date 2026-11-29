@@ -1,5 +1,3 @@
-import { getAnimal } from "./animals"
-
 export type ApplicationStatus = "NEW" | "IN_PROGRESS" | "PROCESSED"
 
 export type Application = {
@@ -50,12 +48,12 @@ const applications: Application[] = [
 
 export function createApplication(input: {
   animalId: number
+  animalName: string
   applicantName: string
   applicantPhone: string
 }) {
   const application: Application = {
     id: Math.max(0, ...applications.map((item) => item.id)) + 1,
-    animalName: getAnimal(input.animalId)?.name ?? "Питомец",
     status: "NEW",
     ...input,
   }
