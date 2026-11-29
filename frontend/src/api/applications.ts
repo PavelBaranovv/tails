@@ -46,19 +46,40 @@ const applications: Application[] = [
   },
 ]
 
-export function createApplication(input: {
+export async function createApplication(input: {
   animalId: number
-  animalName: string
   applicantName: string
   applicantPhone: string
-}) {
-  const application: Application = {
-    id: Math.max(0, ...applications.map((item) => item.id)) + 1,
-    status: "NEW",
-    ...input,
+}): Promise<{ id: number }> {
+  let response: Response
+  try {
+    response = await fetch("/api/v1/applications", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    })
+  } catch {
+    throw new Error("Не удалось связаться с сервером.")
   }
-  applications.push(application)
-  return application
+
+  if (response.status === 404) {
+    throw new Error("Животное не найдено.")
+  }
+  if (response.status === 409) {
+    throw new Error("Заявку можно отправить только на доступное животное.")
+  }
+  if (response.status === 400) {
+    throw new Error("Проверьте имя и телефон.")
+  }
+  if (!response.ok) {
+    throw new Error("Не удалось отправить заявку. Попробуйте позже.")
+  }
+
+  const body = (await response.json()) as { id?: number }
+  if (body.id == null) {
+    throw new Error("Не удалось отправить заявку. Попробуйте позже.")
+  }
+  return { id: body.id }
 }
 
 export function listShelterApplications(status: ApplicationStatus | "ALL") {
