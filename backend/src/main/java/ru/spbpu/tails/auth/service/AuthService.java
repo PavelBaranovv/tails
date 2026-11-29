@@ -1,4 +1,4 @@
-package ru.spbpu.tails.auth;
+package ru.spbpu.tails.auth.service;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;

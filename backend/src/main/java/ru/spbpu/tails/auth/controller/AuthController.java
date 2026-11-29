@@ -1,10 +1,11 @@
-package ru.spbpu.tails.auth;
+package ru.spbpu.tails.auth.controller;
 
 import io.github.resilience4j.ratelimiter.annotation.RateLimiter;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import ru.spbpu.tails.auth.service.AuthService;
 import ru.spbpu.tails.auth.dto.request.LoginRequest;
 import ru.spbpu.tails.auth.dto.response.LoginResponse;
 
