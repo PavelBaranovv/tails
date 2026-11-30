@@ -29,8 +29,8 @@ function ShelterPetForm({
 }: {
   pet: ShelterPetView | null
   onCancel: () => void
-  onSave: (input: PetInput) => void
-  onDelete: () => void
+  onSave: (input: PetInput) => Promise<void>
+  onDelete: () => Promise<void>
 }) {
   const [name, setName] = useState(pet?.name ?? "")
   const [species, setSpecies] = useState<Species | "">(pet?.species ?? "")
@@ -43,12 +43,13 @@ function ShelterPetForm({
   const [status, setStatus] = useState<PetStatus>(pet?.status ?? "AVAILABLE")
   const [photoUrls, setPhotoUrls] = useState<string[]>(pet?.photoUrls ?? [])
   const [error, setError] = useState("")
+  const [pending, setPending] = useState(false)
 
   const month = birthMonth === "" ? null : Number(birthMonth)
   const year = birthYear.trim() === "" ? null : Number(birthYear.trim())
   const age = formatPetAge(month, Number.isInteger(year) ? year : null)
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault()
     const petName = name.trim()
     const other = speciesOther.trim()
@@ -94,18 +95,34 @@ function ShelterPetForm({
     }
 
     setError("")
-    onSave({
-      name: petName,
-      species,
-      speciesOther: species === "OTHER" ? other : null,
-      sex: sex || null,
-      birthMonth: month,
-      birthYear: year,
-      breed: petBreed || null,
-      description: text,
-      status: pet ? status : "AVAILABLE",
-      photoUrls,
-    })
+    setPending(true)
+    try {
+      await onSave({
+        name: petName,
+        species,
+        speciesOther: species === "OTHER" ? other : null,
+        sex: sex || null,
+        birthMonth: month,
+        birthYear: year,
+        breed: petBreed || null,
+        description: text,
+        status: pet ? status : "AVAILABLE",
+        photoUrls,
+      })
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Не удалось сохранить питомца.")
+      setPending(false)
+    }
+  }
+
+  async function remove() {
+    setPending(true)
+    try {
+      await onDelete()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Не удалось удалить питомца.")
+      setPending(false)
+    }
   }
 
   function choosePhotos(files: FileList | null) {
@@ -207,14 +224,14 @@ function ShelterPetForm({
       )}
       {error && <p className="pet-form__error">{error}</p>}
       <div className="pet-form__actions">
-        <button className="pet-form__save" type="submit">
+        <button className="pet-form__save" type="submit" disabled={pending}>
           Сохранить
         </button>
-        <button className="pet-form__cancel" type="button" onClick={onCancel}>
+        <button className="pet-form__cancel" type="button" onClick={onCancel} disabled={pending}>
           Отмена
         </button>
         {pet && (
-          <button className="pet-form__delete" type="button" onClick={onDelete}>
+          <button className="pet-form__delete" type="button" onClick={remove} disabled={pending}>
             Удалить
           </button>
         )}

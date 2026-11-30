@@ -1,4 +1,3 @@
-import { listShelterPets } from "./pets"
 import { listShelterRegistrations, takeShelterRegistration } from "./registrations"
 
 export type AdminShelter = {
@@ -19,15 +18,12 @@ const shelters: AdminShelter[] = [
     email: "shelter@tails.local",
     district: "Центральный",
     address: "ул. Примерная, 10",
-    availableCount: null,
+    availableCount: 3,
   },
 ]
 
 export function listAdminShelters() {
-  const available = listShelterPets("AVAILABLE", "").length
-  return shelters.map((shelter) =>
-    shelter.availableCount == null ? { ...shelter, availableCount: available } : shelter,
-  )
+  return shelters.map((shelter) => ({ ...shelter }))
 }
 
 export function listRegistrationRequests() {

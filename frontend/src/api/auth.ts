@@ -12,6 +12,7 @@ export type ShelterSession = {
 type JwtClaims = {
   sub?: string
   role?: string
+  shelterId?: number
 }
 
 export async function loginShelter(email: string, password: string) {
@@ -80,6 +81,15 @@ export function getShelterSession(): ShelterSession | null {
   } catch {
     return null
   }
+}
+
+export function getShelterId() {
+  const session = getShelterSession()
+  if (!session) {
+    return null
+  }
+  const shelterId = decodeJwt(session.token).shelterId
+  return typeof shelterId === "number" ? shelterId : null
 }
 
 export function authHeaders(): Record<string, string> {

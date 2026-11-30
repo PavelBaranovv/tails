@@ -132,6 +132,16 @@
   color: #6b6560;
 }
 
+.pets__error {
+  margin: 0;
+  padding: 16px 16px 0;
+  color: #9b2c2c;
+}
+
+.cabinet__panel > .pet-form__cancel {
+  margin: 12px 16px 28px;
+}
+
 @media (max-width: 720px) {
   .pets__row {
     grid-template-columns: 72px minmax(0, 1fr);
