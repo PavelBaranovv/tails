@@ -1,7 +1,8 @@
 package ru.spbpu.tails.admin.service;
 
-import java.util.List;
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,14 +26,17 @@ public class AdminService {
     private final ShelterRegistrationRequestRepository registrationRequestRepository;
     private final ShelterRepository shelterRepository;
     private final AdminShelterRepository adminShelterRepository;
+    private final Clock clock;
 
     public AdminService(
             ShelterRegistrationRequestRepository registrationRequestRepository,
             ShelterRepository shelterRepository,
-            AdminShelterRepository adminShelterRepository) {
+            AdminShelterRepository adminShelterRepository,
+            Clock clock) {
         this.registrationRequestRepository = registrationRequestRepository;
         this.shelterRepository = shelterRepository;
         this.adminShelterRepository = adminShelterRepository;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -89,7 +93,7 @@ public class AdminService {
         shelterRepository.save(shelter);
 
         request.setStatus(RegistrationStatus.APPROVED);
-        request.setProcessedAt(LocalDateTime.now());
+        request.setProcessedAt(LocalDateTime.now(clock));
 
         return new ApproveRegistrationResponse(request.getId(), request.getStatus());
     }
@@ -115,7 +119,7 @@ public class AdminService {
         }
 
         request.setStatus(RegistrationStatus.REJECTED);
-        request.setProcessedAt(LocalDateTime.now());
+        request.setProcessedAt(LocalDateTime.now(clock));
     }
 
     private RegistrationRequestResponse toResponse(ShelterRegistrationRequest request) {
