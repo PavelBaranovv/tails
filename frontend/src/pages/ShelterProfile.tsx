@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useState, type FormEvent, type ReactNode } from "react"
 import { DISTRICTS } from "../api/animals"
 import { updateShelterSessionName } from "../api/auth"
 import { getShelterProfile, updateShelterProfile, type ShelterProfile } from "../api/shelterProfile"
@@ -7,14 +7,41 @@ const NAME = /^[\p{L}\p{N} «»"'—\-.!, :/\\@|#()*%$^]+$/u
 const ADDRESS = /^[\p{L}\p{N} ,.\-/№]+$/u
 
 function ShelterProfilePage() {
-  const [profile, setProfile] = useState(getShelterProfile)
+  const [profile, setProfile] = useState<ShelterProfile | null>(null)
+  const [loadError, setLoadError] = useState("")
   const [editing, setEditing] = useState(false)
 
-  function save(next: ShelterProfile) {
-    const saved = updateShelterProfile(next)
+  useEffect(() => {
+    let cancelled = false
+    getShelterProfile()
+      .then((found) => {
+        if (!cancelled) {
+          setProfile(found)
+        }
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) {
+          setLoadError(reason instanceof Error ? reason.message : "Не удалось загрузить профиль.")
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  async function save(next: ShelterProfile) {
+    const saved = await updateShelterProfile(next)
     updateShelterSessionName(saved.name)
     setProfile(saved)
     setEditing(false)
+  }
+
+  if (!profile) {
+    return (
+      <section className="cabinet__panel">
+        <p className="shelter-profile__status">{loadError || "Загрузка..."}</p>
+      </section>
+    )
   }
 
   return (
@@ -54,15 +81,16 @@ function ProfileForm({
 }: {
   profile: ShelterProfile
   onCancel: () => void
-  onSave: (next: ShelterProfile) => void
+  onSave: (next: ShelterProfile) => Promise<void>
 }) {
   const [name, setName] = useState(profile.name)
   const [district, setDistrict] = useState(profile.district)
   const [address, setAddress] = useState(profile.address)
   const [phone, setPhone] = useState(profile.phone)
   const [error, setError] = useState("")
+  const [pending, setPending] = useState(false)
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault()
     const shelterName = name.trim()
     const shelterAddress = address.trim()
@@ -86,12 +114,19 @@ function ProfileForm({
     }
 
     setError("")
-    onSave({
-      name: shelterName,
-      district,
-      address: shelterAddress,
-      phone: shelterPhone,
-    })
+    setPending(true)
+    try {
+      await onSave({
+        name: shelterName,
+        district,
+        address: shelterAddress,
+        phone: shelterPhone,
+      })
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Не удалось сохранить профиль.")
+    } finally {
+      setPending(false)
+    }
   }
 
   return (
@@ -117,7 +152,7 @@ function ProfileForm({
       </Field>
       {error && <p className="pet-form__error">{error}</p>}
       <div className="pet-form__actions">
-        <button className="pet-form__save" type="submit">
+        <button className="pet-form__save" type="submit" disabled={pending}>
           Сохранить
         </button>
         <button className="pet-form__cancel" type="button" onClick={onCancel}>

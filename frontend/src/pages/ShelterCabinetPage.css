@@ -270,6 +270,12 @@
   text-align: center;
 }
 
+.shelter-profile__status {
+  margin: 0;
+  padding: 36px 28px;
+  text-align: center;
+}
+
 .shelter-profile h1 {
   margin: 0 0 18px;
   font-size: 32px;
