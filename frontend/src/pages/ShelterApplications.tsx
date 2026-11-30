@@ -5,6 +5,7 @@ import {
   applicationStatusLabel,
   listShelterApplications,
   updateApplicationStatus,
+  type Application,
   type ApplicationStatus,
 } from "../api/applications"
 import FilterMenu from "./FilterMenu.tsx"
@@ -13,9 +14,13 @@ function ShelterApplications() {
   const [status, setStatus] = useState<ApplicationStatus | "ALL">("ALL")
   const [openFilter, setOpenFilter] = useState(false)
   const [changingId, setChangingId] = useState<number | null>(null)
+  const [applications, setApplications] = useState<Application[]>([])
+  const [loaded, setLoaded] = useState(false)
+  const [loadError, setLoadError] = useState("")
+  const [actionError, setActionError] = useState("")
+  const [busyId, setBusyId] = useState<number | null>(null)
   const [version, setVersion] = useState(0)
   const filtersRef = useRef<HTMLDivElement>(null)
-  const applications = listShelterApplications(status)
 
   useEffect(() => {
     function close(event: PointerEvent) {
@@ -31,12 +36,45 @@ function ShelterApplications() {
     return () => document.removeEventListener("pointerdown", close)
   }, [])
 
-  function chooseStatus(next: ApplicationStatus) {
-    if (changingId != null) {
-      updateApplicationStatus(changingId, next)
-      setVersion(version + 1)
+  useEffect(() => {
+    let cancelled = false
+    setLoaded(false)
+    setLoadError("")
+    listShelterApplications(status)
+      .then((found) => {
+        if (!cancelled) {
+          setApplications(found)
+          setLoaded(true)
+        }
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) {
+          setApplications([])
+          setLoaded(true)
+          setLoadError(reason instanceof Error ? reason.message : "Не удалось загрузить заявки.")
+        }
+      })
+    return () => {
+      cancelled = true
     }
-    setChangingId(null)
+  }, [status, version])
+
+  async function chooseStatus(next: ApplicationStatus) {
+    if (changingId == null || busyId != null) {
+      return
+    }
+    const id = changingId
+    setBusyId(id)
+    setActionError("")
+    try {
+      await updateApplicationStatus(id, next)
+      setChangingId(null)
+      setVersion((current) => current + 1)
+    } catch (reason) {
+      setActionError(reason instanceof Error ? reason.message : "Не удалось изменить статус.")
+    } finally {
+      setBusyId(null)
+    }
   }
 
   return (
@@ -61,7 +99,12 @@ function ShelterApplications() {
         </div>
       </div>
       <section className="cabinet__panel">
-        {applications.length === 0 ? (
+        {actionError && <p className="pets__error">{actionError}</p>}
+        {loadError ? (
+          <p className="pets__empty">{loadError}</p>
+        ) : !loaded ? (
+          <p className="pets__empty">Загрузка...</p>
+        ) : applications.length === 0 ? (
           <p className="pets__empty">Нет заявок</p>
         ) : (
           <ul className="apps__list">
@@ -83,6 +126,7 @@ function ShelterApplications() {
                   <button
                     type="button"
                     aria-expanded={changingId === application.id}
+                    disabled={busyId === application.id}
                     onClick={() =>
                       setChangingId((current) => (current === application.id ? null : application.id))
                     }

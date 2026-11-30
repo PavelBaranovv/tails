@@ -1,3 +1,5 @@
+import { authHeaders } from "./auth"
+
 export type ApplicationStatus = "NEW" | "IN_PROGRESS" | "PROCESSED"
 
 export type Application = {
@@ -18,33 +20,6 @@ export const APPLICATION_STATUSES: { value: ApplicationStatus; label: string }[]
 export function applicationStatusLabel(status: ApplicationStatus) {
   return APPLICATION_STATUSES.find((item) => item.value === status)?.label ?? status
 }
-
-const applications: Application[] = [
-  {
-    id: 1,
-    animalId: 1,
-    animalName: "Барсик",
-    applicantName: "Анна Иванова",
-    applicantPhone: "+79991112233",
-    status: "NEW",
-  },
-  {
-    id: 2,
-    animalId: 7,
-    animalName: "Лайка",
-    applicantName: "Пётр Смирнов",
-    applicantPhone: "+79992223344",
-    status: "IN_PROGRESS",
-  },
-  {
-    id: 3,
-    animalId: 5,
-    animalName: "Кеша",
-    applicantName: "Мария Кузнецова",
-    applicantPhone: "+79993334455",
-    status: "PROCESSED",
-  },
-]
 
 export async function createApplication(input: {
   animalId: number
@@ -82,13 +57,58 @@ export async function createApplication(input: {
   return { id: body.id }
 }
 
-export function listShelterApplications(status: ApplicationStatus | "ALL") {
-  return applications.filter((item) => status === "ALL" || item.status === status)
+export async function listShelterApplications(status: ApplicationStatus | "ALL") {
+  const query = status === "ALL" ? "" : `?status=${status}`
+  const response = await request(`/api/v1/shelter/applications${query}`)
+  if (!response.ok) {
+    throw await apiError(response, "Не удалось загрузить заявки.")
+  }
+  const body = (await response.json()) as Partial<Application>[]
+  return body.map(toApplication)
 }
 
-export function updateApplicationStatus(id: number, status: ApplicationStatus) {
-  const application = applications.find((item) => item.id === id)
-  if (application) {
-    application.status = status
+export async function updateApplicationStatus(id: number, status: ApplicationStatus) {
+  const response = await request(`/api/v1/applications/${id}/status`, "PATCH", { status })
+  if (!response.ok) {
+    throw await apiError(response, "Не удалось изменить статус.")
   }
+}
+
+function toApplication(item: Partial<Application>): Application {
+  return {
+    id: item.id ?? 0,
+    animalId: item.animalId ?? 0,
+    animalName: item.animalName ?? "",
+    applicantName: item.applicantName ?? "",
+    applicantPhone: item.applicantPhone ?? "",
+    status: item.status ?? "NEW",
+  }
+}
+
+async function request(url: string, method = "GET", body?: unknown) {
+  try {
+    return await fetch(url, {
+      method,
+      headers: {
+        ...authHeaders(),
+        ...(body ? { "Content-Type": "application/json" } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+  } catch {
+    throw new Error("Не удалось связаться с сервером.")
+  }
+}
+
+async function apiError(response: Response, fallback: string) {
+  if (response.status === 401 || response.status === 403) {
+    return new Error("Сессия истекла. Войдите снова.")
+  }
+  if (response.status === 400) {
+    return new Error("Проверьте статус заявки.")
+  }
+  if (response.status === 404) {
+    return new Error("Заявка не найдена.")
+  }
+  return new Error(fallback)
 }
