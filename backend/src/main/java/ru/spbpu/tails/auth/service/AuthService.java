@@ -6,7 +6,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-
 import ru.spbpu.tails.auth.dto.request.LoginRequest;
 import ru.spbpu.tails.auth.dto.response.LoginResponse;
 import ru.spbpu.tails.auth.dto.request.RegisterShelterRequest;

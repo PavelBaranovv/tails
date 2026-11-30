@@ -37,8 +37,7 @@ public record RegisterShelterRequest(
 
         @NotBlank
         @Size(min = 8, max = 64)
-        @Pattern(regexp = "^[A-Za-z0-9!\"#$%&()*+,./:;<=>?@\\[\\]\\\\^_-]
+        @Pattern(regexp = "^[A-Za-z0-9!\"#$%&()*+,./:;<=>?@\\[\\]\\\\^_-]+$")
         String password
 ) {
-
 }
