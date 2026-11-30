@@ -14,6 +14,9 @@ spring:
     port: 5672
     username: guest
     password: guest
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
 
 jwt:
   secret: "g/7wRAfvk1pHLIsisr0tM8wMNdOp8lD1+si0um/yLuljUQPLPw8B0/B2TrsAUWtz"
