@@ -26,13 +26,41 @@ export function listShelterRegistrations() {
   return registrations.map((request) => ({ ...request }))
 }
 
-export function createShelterRegistration(input: Omit<ShelterRegistration, "id">) {
-  const registration: ShelterRegistration = {
-    id: Math.max(0, ...registrations.map((item) => item.id)) + 1,
-    ...input,
+export async function createShelterRegistration(input: Omit<ShelterRegistration, "id">) {
+  let response: Response
+  try {
+    response = await fetch("/api/v1/auth/register-shelter", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: input.name,
+        district: input.district,
+        address: input.address,
+        contactName: input.contactName,
+        phone: input.phone,
+        email: input.email,
+        password: input.password,
+      }),
+    })
+  } catch {
+    throw new Error("Не удалось связаться с сервером.")
   }
-  registrations.push(registration)
-  return registration
+
+  if (response.status === 409) {
+    throw new Error("Приют или заявка с таким email уже есть.")
+  }
+  if (response.status === 400) {
+    throw new Error("Проверьте данные заявки.")
+  }
+  if (!response.ok) {
+    throw new Error("Не удалось отправить заявку. Попробуйте позже.")
+  }
+
+  const body = (await response.json()) as { registrationRequestId?: number }
+  if (body.registrationRequestId == null) {
+    throw new Error("Не удалось отправить заявку. Попробуйте позже.")
+  }
+  return { id: body.registrationRequestId }
 }
 
 export function takeShelterRegistration(id: number) {
