@@ -51,6 +51,13 @@ services:
       minio:
         condition: service_healthy
 
+  frontend:
+    build: ./frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+
   rabbitmq:
     image: rabbitmq:3-management
     container_name: tails-rabbitmq
