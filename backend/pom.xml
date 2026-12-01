@@ -122,12 +122,6 @@
             <artifactId>spring-context-support</artifactId>
             <scope>test</scope>
         </dependency>
-        <dependency>
-            <groupId>ru.spbpu.tails</groupId>
-            <artifactId>email-service</artifactId>
-            <version>0.0.1-SNAPSHOT</version>
-            <scope>test</scope>
-        </dependency>
     </dependencies>
 
     <build>
