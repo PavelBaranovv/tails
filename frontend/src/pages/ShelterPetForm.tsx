@@ -29,7 +29,7 @@ function ShelterPetForm({
 }: {
   pet: ShelterPetView | null
   onCancel: () => void
-  onSave: (input: PetInput) => Promise<void>
+  onSave: (input: PetInput, photos: File[]) => Promise<void>
   onDelete: () => Promise<void>
 }) {
   const [name, setName] = useState(pet?.name ?? "")
@@ -42,6 +42,7 @@ function ShelterPetForm({
   const [description, setDescription] = useState(pet?.description ?? "")
   const [status, setStatus] = useState<PetStatus>(pet?.status ?? "AVAILABLE")
   const [photoUrls, setPhotoUrls] = useState<string[]>(pet?.photoUrls ?? [])
+  const [photos, setPhotos] = useState<File[]>([])
   const [error, setError] = useState("")
   const [pending, setPending] = useState(false)
 
@@ -108,7 +109,7 @@ function ShelterPetForm({
         description: text,
         status: pet ? status : "AVAILABLE",
         photoUrls,
-      })
+      }, photos)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Не удалось сохранить питомца.")
       setPending(false)
@@ -138,6 +139,7 @@ function ShelterPetForm({
       return
     }
     setError("")
+    setPhotos(selected)
     Promise.all(selected.map(readPhoto)).then(setPhotoUrls)
   }
 

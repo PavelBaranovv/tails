@@ -134,7 +134,10 @@ type AnimalDetailsJson = {
   breed?: string | null
   description?: string | null
   status?: PetStatus
+  photos?: { url?: string | null }[] | null
 }
+
+const PHOTO_PUBLIC_PREFIX = "http://localhost:9000/animal-photos/"
 
 const STATUSES: PetStatus[] = ["AVAILABLE", "HIDDEN", "ADOPTED"]
 
@@ -163,6 +166,34 @@ export async function createPet(input: PetInput) {
   const response = await request(`/api/v1/animals?shelterId=${shelterId}`, "POST", toRequest(input))
   if (!response.ok) {
     throw await apiError(response, "Не удалось сохранить питомца.")
+  }
+  const created = (await response.json()) as { id?: number }
+  if (created.id == null) {
+    throw new Error("Не удалось сохранить питомца.")
+  }
+  return created.id
+}
+
+export async function uploadPetPhotos(id: number, files: File[]) {
+  for (const file of files) {
+    const body = new FormData()
+    body.append("file", file)
+    let response: Response
+    try {
+      response = await fetch(`/api/v1/animals/${id}/photos`, {
+        method: "POST",
+        headers: authHeaders(),
+        body,
+      })
+    } catch {
+      throw new Error("Не удалось связаться с сервером.")
+    }
+    if (response.status === 400) {
+      throw new Error("Фото: только JPEG или PNG, размер до 5 МБ.")
+    }
+    if (!response.ok) {
+      throw await apiError(response, "Не удалось загрузить фото.")
+    }
   }
 }
 
@@ -242,7 +273,9 @@ function fromDetails(item: AnimalDetailsJson): ShelterPetView {
   const birthYear = item.birthYear ?? null
   return {
     id: item.id ?? 0,
-    photoUrls: [],
+    photoUrls: (item.photos ?? [])
+      .map((photo) => photo.url)
+      .filter((url): url is string => Boolean(url)),
     species: item.species ?? "OTHER",
     speciesOther: item.otherSpecies ?? null,
     name: item.name ?? "",
@@ -257,16 +290,18 @@ function fromDetails(item: AnimalDetailsJson): ShelterPetView {
 }
 
 function photoUrl(photoKey: string | null | undefined) {
+  if (!photoKey) {
+    return []
+  }
   if (
-    photoKey &&
-    (photoKey.startsWith("http://") ||
-      photoKey.startsWith("https://") ||
-      photoKey.startsWith("data:") ||
-      photoKey.startsWith("/"))
+    photoKey.startsWith("http://") ||
+    photoKey.startsWith("https://") ||
+    photoKey.startsWith("data:") ||
+    photoKey.startsWith("/")
   ) {
     return [photoKey]
   }
-  return []
+  return [`${PHOTO_PUBLIC_PREFIX}${photoKey}`]
 }
 
 async function request(url: string, method: string, body?: unknown) {

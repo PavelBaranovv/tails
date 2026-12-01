@@ -27,7 +27,7 @@ public interface AnimalRepository extends JpaRepository<Animal, Long> {
     @EntityGraph(attributePaths = {"shelter", "shelter.district"})
     @Query("""
             SELECT a FROM Animal a
-            WHERE (:district IS NULL OR LOWER(a.shelter.district.name) = LOWER(:district))
+            WHERE (CAST(:district AS string) IS NULL OR LOWER(a.shelter.district.name) = LOWER(CAST(:district AS string)))
             AND (:species IS NULL OR a.species = :species)
             AND (:status IS NULL OR a.status = :status)
             AND (:minAge IS NULL OR ((YEAR(CURRENT_DATE) - a.birthYear) * 12 + MONTH(CURRENT_DATE) - a.birthMonth) >= :minAge)

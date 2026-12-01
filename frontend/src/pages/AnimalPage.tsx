@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { Link, useLocation, useParams } from "react-router-dom"
 import { ageInMonths, formatAge, getAnimal, sexLabel, speciesLabel, type AnimalCard } from "../api/animals"
 import SiteHeader from "./SiteHeader.tsx"
@@ -64,13 +64,7 @@ function AnimalPage() {
           {backLabel}
         </Link>
         <div className="profile__top">
-          <div className="profile__gallery">
-            {animal.photoUrl ? (
-              <img className="profile__photo" src={animal.photoUrl} alt={animal.name} />
-            ) : (
-              <div className="profile__photo" />
-            )}
-          </div>
+          <PhotoGallery key={animal.id} name={animal.name} urls={animal.photoUrls} />
           <section className="profile__card">
             <h1>{animal.name}</h1>
             <dl>
@@ -128,6 +122,61 @@ function AnimalPage() {
           </div>
         </section>
       </main>
+    </div>
+  )
+}
+
+function PhotoGallery({ name, urls }: { name: string; urls: string[] }) {
+  const [index, setIndex] = useState(0)
+  const current = urls[index]
+  const multiple = urls.length > 1
+
+  let photo: ReactNode = <div className="profile__photo" />
+  if (current) {
+    photo = <img className="profile__photo" src={current} alt={name} />
+  }
+
+  return (
+    <div className="profile__gallery">
+      <div className="profile__frame">
+        {photo}
+        {multiple && (
+          <>
+            <button
+              className="profile__nav profile__nav--prev"
+              type="button"
+              aria-label="Предыдущее фото"
+              onClick={() => setIndex((value) => (value - 1 + urls.length) % urls.length)}
+            >
+              ‹
+            </button>
+            <button
+              className="profile__nav profile__nav--next"
+              type="button"
+              aria-label="Следующее фото"
+              onClick={() => setIndex((value) => (value + 1) % urls.length)}
+            >
+              ›
+            </button>
+          </>
+        )}
+      </div>
+      {multiple && (
+        <div className="profile__thumbs">
+          {urls.map((url, photoIndex) => (
+            <button
+              key={`${url}-${photoIndex}`}
+              type="button"
+              className={photoIndex === index ? "is-current" : undefined}
+              aria-label={`Фото ${photoIndex + 1}`}
+              aria-current={photoIndex === index}
+              onClick={() => setIndex(photoIndex)}
+            >
+              <img src={url} alt="" />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

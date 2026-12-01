@@ -10,6 +10,7 @@ export type AnimalCard = {
   birthYear: number | null
   district: string
   photoUrl: string
+  photoUrls: string[]
   otherSpecies: string | null
   breed: string | null
   description: string | null
@@ -121,6 +122,7 @@ type AnimalSummary = {
 type AnimalDetails = AnimalSummary & {
   breed?: string | null
   description?: string | null
+  photos?: { url?: string | null }[] | null
   shelter?: {
     name?: string | null
     phone?: string | null
@@ -168,6 +170,13 @@ export async function getAnimal(id: number) {
 }
 
 function toCard(animal: AnimalDetails): AnimalCard {
+  const photoUrls = (animal.photos ?? [])
+    .map((photo) => photo.url)
+    .filter((url): url is string => Boolean(url))
+  if (photoUrls.length === 0 && animal.photoUrl) {
+    photoUrls.push(animal.photoUrl)
+  }
+
   return {
     id: animal.id,
     name: animal.name,
@@ -176,7 +185,8 @@ function toCard(animal: AnimalDetails): AnimalCard {
     birthMonth: animal.birthMonth ?? null,
     birthYear: animal.birthYear ?? null,
     district: animal.shelter?.district ?? animal.district ?? "",
-    photoUrl: animal.photoUrl ?? "",
+    photoUrl: photoUrls[0] ?? "",
+    photoUrls,
     otherSpecies: animal.otherSpecies ?? null,
     breed: animal.breed ?? null,
     description: animal.description ?? null,

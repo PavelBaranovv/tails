@@ -13,6 +13,7 @@ import {
   SPECIES,
   updatePet,
   createPet,
+  uploadPetPhotos,
   type PetStatus,
   type ShelterPetView,
 } from "../api/pets"
@@ -35,6 +36,7 @@ function ShelterPets() {
   const [busyId, setBusyId] = useState<number | null>(null)
   const [version, setVersion] = useState(0)
   const filtersRef = useRef<HTMLDivElement>(null)
+  const createdId = useRef<number | null>(null)
 
   useEffect(() => {
     function close(event: PointerEvent) {
@@ -68,6 +70,10 @@ function ShelterPets() {
       cancelled = true
     }
   }, [status, species, version])
+
+  useEffect(() => {
+    createdId.current = null
+  }, [editor])
 
   useEffect(() => {
     if (typeof editor !== "number") {
@@ -144,11 +150,16 @@ function ShelterPets() {
             setVersion((current) => current + 1)
             closeEditor()
           }}
-          onSave={async (input) => {
-            if (editing) {
-              await updatePet(editing.id, input)
+          onSave={async (input, photos) => {
+            let id = editing?.id ?? createdId.current
+            if (id == null) {
+              id = await createPet(input)
+              createdId.current = id
             } else {
-              await createPet(input)
+              await updatePet(id, input)
+            }
+            if (photos.length > 0) {
+              await uploadPetPhotos(id, photos)
             }
             setVersion((current) => current + 1)
             closeEditor()
