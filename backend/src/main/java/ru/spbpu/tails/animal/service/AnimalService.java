@@ -8,24 +8,41 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+
 import ru.spbpu.tails.animal.dto.request.AnimalRequest;
 import ru.spbpu.tails.animal.dto.request.AnimalStatusRequest;
+import ru.spbpu.tails.animal.dto.response.AnimalPhotoResponse;
 import ru.spbpu.tails.animal.dto.response.AnimalResponse;
 import ru.spbpu.tails.animal.dto.response.AnimalSummaryResponse;
 import ru.spbpu.tails.animal.dto.response.ShelterResponse;
 import ru.spbpu.tails.common.entity.Animal;
+import ru.spbpu.tails.common.entity.AnimalPhoto;
 import ru.spbpu.tails.common.entity.AnimalStatus;
 import ru.spbpu.tails.common.entity.Shelter;
 import ru.spbpu.tails.common.entity.Species;
+import ru.spbpu.tails.common.repository.AnimalPhotoRepository;
 import ru.spbpu.tails.common.repository.AnimalRepository;
 import ru.spbpu.tails.common.repository.ShelterRepository;
+import ru.spbpu.tails.common.storage.PhotoStorage;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class AnimalService {
 
+    private static final long MAX_PHOTO_SIZE = 5 * 1024 * 1024;
+
     private final AnimalRepository animalRepository;
     private final ShelterRepository shelterRepository;
+    private final AnimalPhotoRepository animalPhotoRepository;
+    private final PhotoStorage photoStorage;
 
     public Page<AnimalSummaryResponse> getAnimals(
             @Nullable String district,
@@ -48,8 +65,21 @@ public class AnimalService {
 
         Pageable pageable = PageRequest.of(page - 1, size);
 
-        return animalRepository.findAllWithFilters(district, species, status, minAge, maxAge, pageable)
-                .map(this::toSummaryResponse);
+        Page<Animal> animals = animalRepository.findAllWithFilters(district, species, status, minAge, maxAge, pageable);
+
+        List<Long> animalIds = animals.getContent().stream()
+                .map(Animal::getId)
+                .toList();
+
+        Map<Long, String> photoUrls = new HashMap<>();
+
+        if (!animalIds.isEmpty()) {
+            animalPhotoRepository.findByAnimalIdInAndMainTrue(animalIds)
+                    .forEach(photo ->
+                            photoUrls.put(photo.getAnimal().getId(), photoStorage.getUrl(photo.getObjectKey())));
+        }
+
+        return animals.map(animal -> toSummaryResponse(animal, photoUrls.get(animal.getId())));
     }
 
     public AnimalResponse getAnimalById(Long id) {
@@ -58,7 +88,7 @@ public class AnimalService {
         return toResponse(animal);
     }
 
-    private AnimalSummaryResponse toSummaryResponse(Animal animal) {
+    private AnimalSummaryResponse toSummaryResponse(Animal animal, @Nullable String photoUrl) {
         AnimalSummaryResponse response = new AnimalSummaryResponse();
 
         response.setId(animal.getId());
@@ -69,6 +99,7 @@ public class AnimalService {
         response.setBirthMonth(animal.getBirthMonth());
         response.setBirthYear(animal.getBirthYear());
         response.setStatus(animal.getStatus());
+        response.setPhotoUrl(photoUrl);
 
         if (animal.getShelter() != null) {
             response.setShelterId(animal.getShelter().getId());
@@ -77,7 +108,7 @@ public class AnimalService {
                 response.setDistrict(animal.getShelter().getDistrict().getName());
             }
         }
-        //TODO photoUrl
+
         return response;
     }
 
@@ -109,13 +140,86 @@ public class AnimalService {
             response.setShelter(shelterResponse);
         }
 
-        //TODO photos
-        response.setPhotos(java.util.Collections.emptyList());
+        List<AnimalPhotoResponse> photos = animalPhotoRepository
+                .findByAnimalIdOrderBySortOrderAscIdAsc(animal.getId())
+                .stream()
+                .map(photo -> {
+                    AnimalPhotoResponse photoResponse = new AnimalPhotoResponse();
+                    photoResponse.setUrl(photoStorage.getUrl(photo.getObjectKey()));
+                    return photoResponse;
+                })
+                .toList();
+
+        response.setPhotos(photos);
 
         return response;
     }
 
+    @Transactional
+    public AnimalPhotoResponse uploadPhoto(Long animalId, MultipartFile file) {
+        Animal animal = animalRepository.findById(animalId).orElseThrow(() ->
+                new EntityNotFoundException("Animal with id " + animalId + " not found"));
 
+        if (file.isEmpty()) {
+            throw new IllegalArgumentException("Photo file must not be empty");
+        }
+
+        if (file.getSize() > MAX_PHOTO_SIZE) {
+            throw new IllegalArgumentException("Photo size must not exceed 5 MB");
+        }
+
+        String contentType = file.getContentType();
+
+        String extension;
+        if ("image/jpeg".equals(contentType)) {
+            extension = "jpg";
+        } else if ("image/png".equals(contentType)) {
+            extension = "png";
+        } else {
+            throw new IllegalArgumentException("Only JPEG and PNG photos are allowed");
+        }
+
+        List<AnimalPhoto> existingPhotos = animalPhotoRepository
+                .findByAnimalIdOrderBySortOrderAscIdAsc(animalId);
+
+        if (existingPhotos.size() > Short.MAX_VALUE) {
+            throw new IllegalStateException("Maximum number of photos has been reached");
+        }
+
+        boolean isMain = existingPhotos.isEmpty();
+        short sortOrder = (short) existingPhotos.size();
+
+        String objectKey = "animals/" + animalId + "/" + UUID.randomUUID() + "." + extension;
+
+        try (InputStream inputStream = file.getInputStream()) {
+            photoStorage.upload(objectKey, inputStream, file.getSize(), contentType);
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to read uploaded photo", e);
+        }
+
+        AnimalPhoto photo = new AnimalPhoto();
+        photo.setAnimal(animal);
+        photo.setObjectKey(objectKey);
+        photo.setMain(isMain);
+        photo.setSortOrder(sortOrder);
+        photo.setContentType(contentType);
+        photo.setSizeBytes((int) file.getSize());
+
+        try {
+            AnimalPhoto savedPhoto = animalPhotoRepository.save(photo);
+            AnimalPhotoResponse response = new AnimalPhotoResponse();
+            response.setUrl(photoStorage.getUrl(savedPhoto.getObjectKey()));
+            return response;
+        } catch (RuntimeException e) {
+            try {
+                photoStorage.delete(objectKey);
+            } catch (RuntimeException cleanupException) {
+                e.addSuppressed(cleanupException);
+            }
+
+            throw e;
+        }
+    }
 
     @Transactional
     public AnimalResponse createAnimal(AnimalRequest request, Long shelterId) {
