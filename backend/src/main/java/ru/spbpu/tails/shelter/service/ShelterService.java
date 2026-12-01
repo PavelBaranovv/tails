@@ -19,6 +19,7 @@ import ru.spbpu.tails.common.repository.ApplicationRepository;
 import ru.spbpu.tails.common.repository.AnimalRepository;
 import ru.spbpu.tails.common.repository.DistrictRepository;
 import ru.spbpu.tails.common.repository.ShelterRepository;
+import ru.spbpu.tails.common.storage.PhotoStorage;
 import ru.spbpu.tails.shelter.dto.request.UpdateShelterProfileRequest;
 import ru.spbpu.tails.shelter.dto.response.ShelterApplicationResponse;
 import ru.spbpu.tails.shelter.dto.response.ShelterPetResponse;
@@ -31,16 +32,19 @@ public class ShelterService {
     private final DistrictRepository districtRepository;
     private final AnimalRepository animalRepository;
     private final ApplicationRepository applicationRepository;
+    private final PhotoStorage photoStorage;
 
     public ShelterService(
             ShelterRepository shelterRepository,
             DistrictRepository districtRepository,
             AnimalRepository animalRepository,
-            ApplicationRepository applicationRepository) {
+            ApplicationRepository applicationRepository,
+            PhotoStorage photoStorage) {
         this.shelterRepository = shelterRepository;
         this.districtRepository = districtRepository;
         this.animalRepository = animalRepository;
         this.applicationRepository = applicationRepository;
+        this.photoStorage = photoStorage;
     }
 
     @Transactional(readOnly = true)
@@ -92,7 +96,7 @@ public class ShelterService {
                         animal.getId(),
                         animal.getPhotos().stream()
                                 .filter(photo -> photo.isMain())
-                                .map(photo -> photo.getObjectKey())
+                                .map(photo -> photoStorage.getUrl(photo.getObjectKey()))
                                 .findFirst()
                                 .orElse(null),
                         animal.getSpecies(),
