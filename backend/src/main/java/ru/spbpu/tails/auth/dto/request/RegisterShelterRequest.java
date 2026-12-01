@@ -1,4 +1,4 @@
-package ru.spbpu.tails.auth.dto;
+package ru.spbpu.tails.auth.dto.request;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;

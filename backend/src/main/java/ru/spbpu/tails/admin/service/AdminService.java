@@ -12,11 +12,13 @@ import ru.spbpu.tails.admin.dto.response.RegistrationRequestListResponse;
 import ru.spbpu.tails.admin.dto.response.RegistrationRequestResponse;
 import ru.spbpu.tails.admin.dto.response.ShelterListResponse;
 import ru.spbpu.tails.admin.repository.AdminShelterRepository;
+import ru.spbpu.tails.common.dto.RegistrationApprovedEvent;
 import ru.spbpu.tails.common.entity.AnimalStatus;
 import ru.spbpu.tails.common.entity.RegistrationStatus;
 import ru.spbpu.tails.common.entity.Shelter;
 import ru.spbpu.tails.common.entity.ShelterRegistrationRequest;
 import ru.spbpu.tails.common.entity.ShelterStatus;
+import ru.spbpu.tails.common.notification.NotificationPublisher;
 import ru.spbpu.tails.common.repository.ShelterRegistrationRequestRepository;
 import ru.spbpu.tails.common.repository.ShelterRepository;
 
@@ -27,16 +29,19 @@ public class AdminService {
     private final ShelterRepository shelterRepository;
     private final AdminShelterRepository adminShelterRepository;
     private final Clock clock;
+    private final NotificationPublisher notificationPublisher;
 
     public AdminService(
             ShelterRegistrationRequestRepository registrationRequestRepository,
             ShelterRepository shelterRepository,
             AdminShelterRepository adminShelterRepository,
-            Clock clock) {
+            Clock clock,
+            NotificationPublisher notificationPublisher) {
         this.registrationRequestRepository = registrationRequestRepository;
         this.shelterRepository = shelterRepository;
         this.adminShelterRepository = adminShelterRepository;
         this.clock = clock;
+        this.notificationPublisher = notificationPublisher;
     }
 
     @Transactional(readOnly = true)
@@ -93,7 +98,18 @@ public class AdminService {
         shelterRepository.save(shelter);
 
         request.setStatus(RegistrationStatus.APPROVED);
-        request.setProcessedAt(LocalDateTime.now(clock));
+        LocalDateTime processedAt = LocalDateTime.now(clock);
+        request.setProcessedAt(processedAt);
+
+        // 📨 Публикуем событие в RabbitMQ для отправки email-уведомления
+        RegistrationApprovedEvent event = new RegistrationApprovedEvent(
+                request.getId(),
+                request.getName(),
+                request.getFullName(),
+                request.getEmail(),
+                processedAt
+        );
+        notificationPublisher.publish(event);
 
         return new ApproveRegistrationResponse(request.getId(), request.getStatus());
     }

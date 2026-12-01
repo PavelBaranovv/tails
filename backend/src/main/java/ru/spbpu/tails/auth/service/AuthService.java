@@ -1,4 +1,4 @@
-package ru.spbpu.tails.auth;
+package ru.spbpu.tails.auth.service;
 
 import java.util.Locale;
 import org.springframework.http.HttpStatus;
@@ -6,10 +6,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import ru.spbpu.tails.auth.dto.LoginRequest;
-import ru.spbpu.tails.auth.dto.LoginResponse;
-import ru.spbpu.tails.auth.dto.RegisterShelterRequest;
-import ru.spbpu.tails.auth.dto.RegisterShelterResponse;
+import ru.spbpu.tails.auth.dto.request.LoginRequest;
+import ru.spbpu.tails.auth.dto.response.LoginResponse;
+import ru.spbpu.tails.auth.dto.request.RegisterShelterRequest;
+import ru.spbpu.tails.auth.dto.response.RegisterShelterResponse;
 import ru.spbpu.tails.auth.exception.InvalidCredentialsException;
 import ru.spbpu.tails.common.entity.District;
 import ru.spbpu.tails.common.entity.RegistrationStatus;
@@ -74,7 +74,7 @@ public class AuthService {
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         if (shelterRepository.existsByEmailIgnoreCase(email)
                 || registrationRequestRepository.existsByEmailIgnoreCaseAndStatus(
-                        email, RegistrationStatus.PENDING)) {
+                email, RegistrationStatus.PENDING)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "A shelter or registration request with this email already exists");

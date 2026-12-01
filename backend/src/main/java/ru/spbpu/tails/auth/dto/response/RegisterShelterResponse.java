@@ -1,4 +1,4 @@
-package ru.spbpu.tails.auth.dto;
+package ru.spbpu.tails.auth.dto.response;
 
 import ru.spbpu.tails.common.entity.RegistrationStatus;
 
