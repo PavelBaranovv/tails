@@ -6,9 +6,11 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import ru.spbpu.tails.auth.dto.LoginRequest;
-import ru.spbpu.tails.auth.dto.LoginResponse;
+import ru.spbpu.tails.auth.dto.request.LoginRequest;
+import ru.spbpu.tails.auth.dto.response.LoginResponse;
 import ru.spbpu.tails.auth.exception.InvalidCredentialsException;
+import ru.spbpu.tails.auth.service.AuthService;
+import ru.spbpu.tails.auth.service.JwtService;
 import ru.spbpu.tails.common.entity.Shelter;
 import ru.spbpu.tails.common.entity.ShelterStatus;
 import ru.spbpu.tails.common.repository.ShelterRepository;
@@ -23,9 +25,11 @@ class AuthServiceTest {
 
     @Mock ShelterRepository shelterRepository;
     @Mock PasswordEncoder passwordEncoder;
-    @Mock JwtService jwtService;
+    @Mock
+    JwtService jwtService;
 
-    @InjectMocks AuthService authService;
+    @InjectMocks
+    AuthService authService;
 
     private Shelter activeShelter() {
         Shelter s = new Shelter();
