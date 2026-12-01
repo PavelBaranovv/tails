@@ -15,6 +15,23 @@ services:
       timeout: 5s
       retries: 10
 
+  minio:
+    image: docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-tails_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-tails_minio}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "silo", "healthcheck", "ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   backend:
     build: ./backend
     ports:
@@ -23,8 +40,15 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/tails
       SPRING_DATASOURCE_USERNAME: tails
       SPRING_DATASOURCE_PASSWORD: tails
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_PUBLIC_URL: http://localhost:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-tails_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-tails_minio}
+      MINIO_BUCKET: animal-photos
     depends_on:
       postgres:
+        condition: service_healthy
+      minio:
         condition: service_healthy
 
   rabbitmq:
@@ -46,3 +70,4 @@ services:
 
 volumes:
   postgres-data:
+  minio-data:

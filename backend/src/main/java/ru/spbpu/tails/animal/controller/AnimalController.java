@@ -4,11 +4,14 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import ru.spbpu.tails.animal.dto.request.AnimalRequest;
 import ru.spbpu.tails.animal.dto.request.AnimalStatusRequest;
+import ru.spbpu.tails.animal.dto.response.AnimalPhotoResponse;
 import ru.spbpu.tails.animal.dto.response.AnimalSummaryResponse;
 import ru.spbpu.tails.animal.dto.response.AnimalResponse;
 import ru.spbpu.tails.animal.service.AnimalService;
@@ -47,6 +50,16 @@ public class AnimalController {
             @RequestParam Long shelterId
     ) {
         AnimalResponse response = animalService.createAnimal(request, shelterId);
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PostMapping(value = "/{animalId}/photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<AnimalPhotoResponse> uploadPhoto(
+            @PathVariable Long animalId,
+            @RequestParam("file") MultipartFile file
+    ) {
+        AnimalPhotoResponse response = animalService.uploadPhoto(animalId, file);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
