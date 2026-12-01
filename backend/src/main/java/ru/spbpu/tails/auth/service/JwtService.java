@@ -1,4 +1,4 @@
-package ru.spbpu.tails.auth;
+package ru.spbpu.tails.auth.service;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
