@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { DISTRICTS } from "../api/animals"
-import { createShelterRegistration, type ShelterRegistration } from "../api/registrations"
+import { createShelterRegistration } from "../api/registrations"
 import SiteHeader from "./SiteHeader.tsx"
 import "./ShelterRegisterPage.css"
 
@@ -20,9 +20,10 @@ function ShelterRegisterPage() {
   const [password, setPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
   const [error, setError] = useState("")
-  const [created, setCreated] = useState<ShelterRegistration | null>(null)
+  const [pending, setPending] = useState(false)
+  const [created, setCreated] = useState<{ id: number } | null>(null)
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault()
     const shelterName = name.trim()
     const shelterAddress = address.trim()
@@ -68,17 +69,24 @@ function ShelterRegisterPage() {
     }
 
     setError("")
-    setCreated(
-      createShelterRegistration({
-        name: shelterName,
-        district,
-        address: shelterAddress,
-        contactName: person,
-        phone: shelterPhone,
-        email: shelterEmail,
-        password,
-      }),
-    )
+    setPending(true)
+    try {
+      setCreated(
+        await createShelterRegistration({
+          name: shelterName,
+          district,
+          address: shelterAddress,
+          contactName: person,
+          phone: shelterPhone,
+          email: shelterEmail,
+          password,
+        }),
+      )
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Не удалось отправить заявку. Попробуйте позже.")
+    } finally {
+      setPending(false)
+    }
   }
 
   return (
@@ -154,7 +162,9 @@ function ShelterRegisterPage() {
                   />
                 </Field>
                 {error && <p className="register__error">{error}</p>}
-                <button type="submit">Отправить заявку</button>
+                <button type="submit" disabled={pending}>
+                  Отправить заявку
+                </button>
               </form>
             </>
           )}

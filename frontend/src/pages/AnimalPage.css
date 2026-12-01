@@ -18,6 +18,10 @@
   align-items: start;
 }
 
+.profile__frame {
+  position: relative;
+}
+
 .profile__photo {
   display: block;
   width: 100%;
@@ -27,13 +31,58 @@
   background: #e7e4de;
 }
 
+.profile__nav {
+  position: absolute;
+  top: calc(50% - 20px);
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #2c2c2c;
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.profile__nav--prev {
+  left: 12px;
+}
+
+.profile__nav--next {
+  right: 12px;
+}
+
+.profile__nav:hover {
+  background: #e7f2e1;
+}
+
+.profile__nav:active {
+  background: #d7e8cf;
+}
+
 .profile__thumbs {
   display: flex;
   gap: 10px;
   margin-top: 12px;
 }
 
+.profile__thumbs button {
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.profile__thumbs button:hover,
+.profile__thumbs button.is-current {
+  border-color: #3f6b46;
+}
+
 .profile__thumbs img {
+  display: block;
   width: 84px;
   height: 64px;
   object-fit: cover;

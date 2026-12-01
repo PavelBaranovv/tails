@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import { Link, useLocation, useParams } from "react-router-dom"
-import { createApplication, type Application } from "../api/applications"
+import { createApplication } from "../api/applications"
 import {
   ageInMonths,
   formatAge,
@@ -15,25 +15,49 @@ import "./ApplicationPage.css"
 function ApplicationPage() {
   const params = useParams()
   const location = useLocation()
-  const animal = getAnimal(Number(params.id))
+  const [animal, setAnimal] = useState<AnimalCard | null>(null)
+  const [missing, setMissing] = useState(false)
   const [name, setName] = useState("")
   const [phone, setPhone] = useState("")
   const [error, setError] = useState("")
-  const [created, setCreated] = useState<Application | null>(null)
+  const [pending, setPending] = useState(false)
+  const [created, setCreated] = useState<{ id: number } | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setAnimal(null)
+    setMissing(false)
+    getAnimal(Number(params.id))
+      .then((found) => {
+        if (cancelled) {
+          return
+        }
+        setAnimal(found)
+        setMissing(found == null)
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setMissing(true)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [params.id])
 
   if (!animal) {
     return (
       <div className="application-page">
         <SiteHeader />
         <main className="application">
-          <p>Животное не найдено.</p>
+          <p>{missing ? "Животное не найдено." : "Загрузка..."}</p>
           <Link to="/">Назад к каталогу</Link>
         </main>
       </div>
     )
   }
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault()
     const applicantName = name.trim()
     const applicantPhone = phone.trim().replace(/[\s()-]/g, "")
@@ -46,13 +70,20 @@ function ApplicationPage() {
       return
     }
     setError("")
-    setCreated(
-      createApplication({
-        animalId: animal!.id,
-        applicantName,
-        applicantPhone,
-      }),
-    )
+    setPending(true)
+    try {
+      setCreated(
+        await createApplication({
+          animalId: animal!.id,
+          applicantName,
+          applicantPhone,
+        }),
+      )
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Не удалось отправить заявку. Попробуйте позже.")
+    } finally {
+      setPending(false)
+    }
   }
 
   if (created) {
@@ -114,7 +145,9 @@ function ApplicationPage() {
             </label>
             {error && <p className="application__error">{error}</p>}
             <div className="application__actions">
-              <button type="submit">Отправить заявку</button>
+              <button type="submit" disabled={pending}>
+                Отправить заявку
+              </button>
               <Link to={`/animals/${animal.id}`} state={location.state}>
                 Отмена
               </Link>
@@ -129,7 +162,11 @@ function ApplicationPage() {
 function AnimalSummary({ animal, ageMonths }: { animal: AnimalCard; ageMonths: number | null }) {
   return (
     <div className="application__animal">
-      <img src={animal.photoUrl} alt={animal.name} />
+      {animal.photoUrl ? (
+        <img src={animal.photoUrl} alt={animal.name} />
+      ) : (
+        <span className="application__photo" />
+      )}
       <div>
         <h2>{animal.name}</h2>
         <ul>

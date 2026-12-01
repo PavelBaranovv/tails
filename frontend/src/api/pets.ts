@@ -1,3 +1,4 @@
+import { authHeaders, getShelterId } from "./auth"
 import { sexLabel, speciesLabel, SPECIES, type Sex, type Species } from "./animals"
 
 export type PetStatus = "HIDDEN" | "AVAILABLE" | "ADOPTED"
@@ -108,116 +109,214 @@ export function formatPetAge(birthMonth: number | null, birthYear: number | null
   return `${years} ${word(years, "год", "года", "лет")} ${months} ${word(months, "месяц", "месяца", "месяцев")}`
 }
 
-const pets: ShelterPet[] = [
-  {
-    id: 1,
-    photoUrls: ["/photos/cat.jpg"],
-    species: "CAT",
-    speciesOther: null,
-    name: "Барсик",
-    birthMonth: 5,
-    birthYear: 2024,
-    sex: "MALE",
-    breed: "Британская",
-    description: "Спокойный кот, любит сидеть на коленях.",
-    status: "AVAILABLE",
-  },
-  {
-    id: 2,
-    photoUrls: ["/photos/cat.jpg"],
-    species: "CAT",
-    speciesOther: null,
-    name: "Мурка",
-    birthMonth: null,
-    birthYear: null,
-    sex: "FEMALE",
-    breed: null,
-    description: "",
-    status: "AVAILABLE",
-  },
-  {
-    id: 3,
-    photoUrls: ["/photos/dog.jpg"],
-    species: "DOG",
-    speciesOther: null,
-    name: "Шарик",
-    birthMonth: 1,
-    birthYear: 2020,
-    sex: "MALE",
-    breed: "Дворняга",
-    description: "Активный пес, хорошо гуляет на поводке.",
-    status: "HIDDEN",
-  },
-  {
-    id: 4,
-    photoUrls: ["/photos/dog.jpg"],
-    species: "DOG",
-    speciesOther: null,
-    name: "Рекс",
-    birthMonth: 11,
-    birthYear: 2023,
-    sex: null,
-    breed: "Овчарка",
-    description: "Уже живет в новой семье.",
-    status: "ADOPTED",
-  },
-  {
-    id: 5,
-    photoUrls: ["/photos/parrot.jpg"],
-    species: "PARROT",
-    speciesOther: null,
-    name: "Кеша",
-    birthMonth: 3,
-    birthYear: 2022,
-    sex: "MALE",
-    breed: "Волнистый",
-    description: "Говорит несколько слов и любит яблоки.",
-    status: "AVAILABLE",
-  },
-]
-
-function withAge(pet: ShelterPet): ShelterPetView {
-  return { ...pet, age: formatPetAge(pet.birthMonth, pet.birthYear) }
+type ShelterPetJson = {
+  id?: number
+  photoKey?: string | null
+  species?: Species
+  speciesOther?: string | null
+  name?: string
+  age?: string
+  birthMonth?: number | null
+  birthYear?: number | null
+  gender?: Sex | null
+  breed?: string | null
+  status?: PetStatus
 }
 
-export function listShelterPets(status: PetStatus | "ALL", species: Species | "") {
-  return pets
-    .filter((pet) => (status === "ALL" || pet.status === status) && (species === "" || pet.species === species))
-    .map(withAge)
+type AnimalDetailsJson = {
+  id?: number
+  name?: string
+  species?: Species
+  otherSpecies?: string | null
+  gender?: Sex | null
+  birthMonth?: number | null
+  birthYear?: number | null
+  breed?: string | null
+  description?: string | null
+  status?: PetStatus
+  photos?: { url?: string | null }[] | null
 }
 
-export function getPet(id: number) {
-  const pet = pets.find((item) => item.id === id)
-  return pet ? withAge(pet) : null
+const STATUSES: PetStatus[] = ["AVAILABLE", "HIDDEN", "ADOPTED"]
+
+export async function listShelterPets(status: PetStatus | "ALL", species: Species | "") {
+  const selected = status === "ALL" ? STATUSES : [status]
+  const groups = await Promise.all(selected.map((item) => fetchPets(item, species)))
+  return groups.flat()
 }
 
-export function createPet(input: PetInput) {
-  const pet: ShelterPet = { id: Math.max(...pets.map((item) => item.id)) + 1, ...input }
-  pets.push(pet)
-  return withAge(pet)
-}
-
-export function updatePet(id: number, input: PetInput) {
-  const pet = pets.find((item) => item.id === id)
-  if (!pet) {
+export async function getPet(id: number) {
+  const response = await request(`/api/v1/animals/${id}`, "GET")
+  if (response.status === 404) {
     return null
   }
-  Object.assign(pet, input)
-  return withAge(pet)
+  if (!response.ok) {
+    throw await apiError(response, "Не удалось загрузить питомца.")
+  }
+  return fromDetails((await response.json()) as AnimalDetailsJson)
 }
 
-export function deletePet(id: number) {
-  const index = pets.findIndex((item) => item.id === id)
-  if (index >= 0) {
-    pets.splice(index, 1)
+export async function createPet(input: PetInput) {
+  const shelterId = getShelterId()
+  if (shelterId == null) {
+    throw new Error("Сессия истекла. Войдите снова.")
+  }
+  const response = await request(`/api/v1/animals?shelterId=${shelterId}`, "POST", toRequest(input))
+  if (!response.ok) {
+    throw await apiError(response, "Не удалось сохранить питомца.")
+  }
+  const created = (await response.json()) as { id?: number }
+  if (created.id == null) {
+    throw new Error("Не удалось сохранить питомца.")
+  }
+  return created.id
+}
+
+export async function uploadPetPhotos(id: number, files: File[]) {
+  for (const file of files) {
+    const body = new FormData()
+    body.append("file", file)
+    let response: Response
+    try {
+      response = await fetch(`/api/v1/animals/${id}/photos`, {
+        method: "POST",
+        headers: authHeaders(),
+        body,
+      })
+    } catch {
+      throw new Error("Не удалось связаться с сервером.")
+    }
+    if (response.status === 400) {
+      throw new Error("Фото: только JPEG или PNG, размер до 5 МБ.")
+    }
+    if (!response.ok) {
+      throw await apiError(response, "Не удалось загрузить фото.")
+    }
   }
 }
 
-export function markPetAdopted(id: number) {
-  const pet = pets.find((item) => item.id === id)
-  if (pet) {
-    pet.status = "ADOPTED"
+export async function updatePet(id: number, input: PetInput) {
+  const response = await request(`/api/v1/animals/${id}`, "PUT", toRequest(input))
+  if (!response.ok) {
+    throw await apiError(response, "Не удалось сохранить питомца.")
   }
+  await markStatus(id, input.status)
+}
+
+export async function deletePet(id: number) {
+  const response = await request(`/api/v1/animals/${id}`, "DELETE")
+  if (!response.ok) {
+    throw await apiError(response, "Не удалось удалить питомца.")
+  }
+}
+
+export async function markPetAdopted(id: number) {
+  await markStatus(id, "ADOPTED")
+}
+
+async function markStatus(id: number, status: PetStatus) {
+  const response = await request(`/api/v1/animals/${id}/status`, "PATCH", { status })
+  if (!response.ok) {
+    throw await apiError(response, "Не удалось изменить статус.")
+  }
+}
+
+async function fetchPets(status: PetStatus, species: Species | "") {
+  const params = new URLSearchParams({ status })
+  if (species) {
+    params.set("species", species)
+  }
+  const response = await request(`/api/v1/shelter/pets?${params}`, "GET")
+  if (!response.ok) {
+    throw await apiError(response, "Не удалось загрузить питомцев.")
+  }
+  const body = (await response.json()) as ShelterPetJson[]
+  return body.map(fromSummary)
+}
+
+function toRequest(input: PetInput) {
+  return {
+    name: input.name,
+    species: input.species,
+    otherSpecies: input.species === "OTHER" ? input.speciesOther : null,
+    breed: input.breed,
+    gender: input.sex,
+    birthMonth: input.birthMonth,
+    birthYear: input.birthYear,
+    description: input.description || null,
+  }
+}
+
+function fromSummary(item: ShelterPetJson): ShelterPetView {
+  const birthMonth = item.birthMonth ?? null
+  const birthYear = item.birthYear ?? null
+  return {
+    id: item.id ?? 0,
+    photoUrls: photoUrl(item.photoKey),
+    species: item.species ?? "OTHER",
+    speciesOther: item.speciesOther ?? null,
+    name: item.name ?? "",
+    birthMonth,
+    birthYear,
+    sex: item.gender ?? null,
+    breed: item.breed ?? null,
+    description: "",
+    status: item.status ?? "AVAILABLE",
+    age: item.age || formatPetAge(birthMonth, birthYear),
+  }
+}
+
+function fromDetails(item: AnimalDetailsJson): ShelterPetView {
+  const birthMonth = item.birthMonth ?? null
+  const birthYear = item.birthYear ?? null
+  return {
+    id: item.id ?? 0,
+    photoUrls: (item.photos ?? [])
+      .map((photo) => photo.url)
+      .filter((url): url is string => Boolean(url)),
+    species: item.species ?? "OTHER",
+    speciesOther: item.otherSpecies ?? null,
+    name: item.name ?? "",
+    birthMonth,
+    birthYear,
+    sex: item.gender ?? null,
+    breed: item.breed ?? null,
+    description: item.description ?? "",
+    status: item.status ?? "AVAILABLE",
+    age: formatPetAge(birthMonth, birthYear),
+  }
+}
+
+function photoUrl(photoKey: string | null | undefined) {
+  return photoKey ? [photoKey] : []
+}
+
+async function request(url: string, method: string, body?: unknown) {
+  try {
+    return await fetch(url, {
+      method,
+      headers: {
+        ...authHeaders(),
+        ...(body ? { "Content-Type": "application/json" } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+  } catch {
+    throw new Error("Не удалось связаться с сервером.")
+  }
+}
+
+async function apiError(response: Response, fallback: string) {
+  if (response.status === 401 || response.status === 403) {
+    return new Error("Сессия истекла. Войдите снова.")
+  }
+  if (response.status === 400) {
+    return new Error("Проверьте данные питомца.")
+  }
+  if (response.status === 404) {
+    return new Error("Питомец не найден.")
+  }
+  return new Error(fallback)
 }
 
 export { SPECIES }

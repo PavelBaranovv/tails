@@ -20,14 +20,42 @@ function CatalogPage() {
   const [species, setSpecies] = useState<Species | "">("")
   const [ageIndex, setAgeIndex] = useState(0)
   const [openFilter, setOpenFilter] = useState<"district" | "species" | "age" | null>(null)
+  const [animals, setAnimals] = useState<Awaited<ReturnType<typeof getAnimals>>>([])
+  const [loadError, setLoadError] = useState("")
+  const [loaded, setLoaded] = useState(false)
   const filtersRef = useRef<HTMLDivElement>(null)
   const age = AGE_OPTIONS[ageIndex]
-  const animals = getAnimals({
-    district,
-    species,
-    minAge: age.minAge,
-    maxAge: age.maxAge,
-  })
+
+  useEffect(() => {
+    let cancelled = false
+    setLoaded(false)
+    setLoadError("")
+    getAnimals({
+      district,
+      species,
+      minAge: age.minAge,
+      maxAge: age.maxAge,
+    })
+      .then((list) => {
+        if (!cancelled) {
+          setAnimals(list)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAnimals([])
+          setLoadError("Не удалось загрузить питомцев.")
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoaded(true)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [district, species, age.minAge, age.maxAge])
 
   useEffect(() => {
     function close(event: PointerEvent) {
@@ -102,7 +130,11 @@ function CatalogPage() {
           }))}
         />
       </div>
-      {animals.length === 0 ? (
+      {loadError ? (
+        <p className="catalog__empty">{loadError}</p>
+      ) : !loaded ? (
+        <p className="catalog__empty">Загрузка...</p>
+      ) : animals.length === 0 ? (
         <p className="catalog__empty">Никого не нашли. Попробуйте изменить фильтры.</p>
       ) : (
         <ul className="catalog__grid">
@@ -111,7 +143,11 @@ function CatalogPage() {
             return (
               <li key={animal.id}>
                 <Link className="card" to={`/animals/${animal.id}`}>
-                  <img src={animal.photoUrl} alt={animal.name} />
+                  {animal.photoUrl ? (
+                    <img src={animal.photoUrl} alt={animal.name} />
+                  ) : (
+                    <span className="card__photo" />
+                  )}
                   <div className="card__body">
                     <h2>{animal.name}</h2>
                     <p>{speciesLabel(animal.species, animal.sex)}</p>

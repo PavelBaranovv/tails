@@ -42,12 +42,14 @@
   background: #f6f4ef;
 }
 
-.application__animal img {
+.application__animal img,
+.application__photo {
   display: block;
   width: 100%;
   height: 112px;
   object-fit: cover;
   border-radius: 10px;
+  background: #eee;
 }
 
 .application__animal h2 {
@@ -178,7 +180,8 @@
     grid-template-columns: 1fr;
   }
 
-  .application__animal img {
+  .application__animal img,
+  .application__photo {
     height: 180px;
   }
 }

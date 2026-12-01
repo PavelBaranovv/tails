@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import {
-  createPet,
   deletePet,
   getPet,
   listShelterPets,
@@ -13,7 +12,10 @@ import {
   petStatusLabel,
   SPECIES,
   updatePet,
+  createPet,
+  uploadPetPhotos,
   type PetStatus,
+  type ShelterPetView,
 } from "../api/pets"
 import type { Species } from "../api/animals"
 import FilterMenu from "./FilterMenu.tsx"
@@ -25,9 +27,16 @@ function ShelterPets() {
   const [species, setSpecies] = useState<Species | "">("")
   const [openFilter, setOpenFilter] = useState<"status" | "species" | null>(null)
   const [editor, setEditor] = useState<number | "new" | null>(null)
+  const [editing, setEditing] = useState<ShelterPetView | null>(null)
+  const [editorError, setEditorError] = useState("")
+  const [pets, setPets] = useState<ShelterPetView[]>([])
+  const [loaded, setLoaded] = useState(false)
+  const [loadError, setLoadError] = useState("")
+  const [actionError, setActionError] = useState("")
+  const [busyId, setBusyId] = useState<number | null>(null)
   const [version, setVersion] = useState(0)
   const filtersRef = useRef<HTMLDivElement>(null)
-  const pets = listShelterPets(status, species)
+  const createdId = useRef<number | null>(null)
 
   useEffect(() => {
     function close(event: PointerEvent) {
@@ -39,37 +48,120 @@ function ShelterPets() {
     return () => document.removeEventListener("pointerdown", close)
   }, [])
 
-  function adopt(id: number) {
-    markPetAdopted(id)
-    setVersion(version + 1)
-  }
+  useEffect(() => {
+    let cancelled = false
+    setLoaded(false)
+    setLoadError("")
+    listShelterPets(status, species)
+      .then((found) => {
+        if (!cancelled) {
+          setPets(found)
+          setLoaded(true)
+        }
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) {
+          setPets([])
+          setLoaded(true)
+          setLoadError(reason instanceof Error ? reason.message : "Не удалось загрузить питомцев.")
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [status, species, version])
+
+  useEffect(() => {
+    createdId.current = null
+  }, [editor])
+
+  useEffect(() => {
+    if (typeof editor !== "number") {
+      setEditing(null)
+      setEditorError("")
+      return
+    }
+    let cancelled = false
+    setEditing(null)
+    setEditorError("")
+    getPet(editor)
+      .then((found) => {
+        if (cancelled) {
+          return
+        }
+        if (!found) {
+          setEditorError("Питомец не найден.")
+          return
+        }
+        setEditing(found)
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) {
+          setEditorError(reason instanceof Error ? reason.message : "Не удалось загрузить питомца.")
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [editor])
 
   function closeEditor() {
     setEditor(null)
   }
 
-  const editing = typeof editor === "number" ? getPet(editor) : null
-  if (editor !== null && (editor === "new" || editing)) {
+  async function adopt(id: number) {
+    setBusyId(id)
+    setActionError("")
+    try {
+      await markPetAdopted(id)
+      setVersion((current) => current + 1)
+    } catch (reason) {
+      setActionError(reason instanceof Error ? reason.message : "Не удалось изменить статус.")
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  if (editor !== null) {
+    if (editor !== "new" && !editing) {
+      return (
+        <section className="cabinet__panel">
+          <p className={editorError ? "pets__error" : "pets__empty"}>{editorError || "Загрузка..."}</p>
+          {editorError && (
+            <button className="pet-form__cancel" type="button" onClick={closeEditor}>
+              Отмена
+            </button>
+          )}
+        </section>
+      )
+    }
+
     return (
       <section className="cabinet__panel">
         <ShelterPetForm
           key={editor}
           pet={editing}
           onCancel={closeEditor}
-          onDelete={() => {
-            if (editing) {
-              deletePet(editing.id)
+          onDelete={async () => {
+            if (!editing) {
+              return
             }
-            setVersion(version + 1)
+            await deletePet(editing.id)
+            setVersion((current) => current + 1)
             closeEditor()
           }}
-          onSave={(input) => {
-            if (editing) {
-              updatePet(editing.id, input)
+          onSave={async (input, photos) => {
+            let id = editing?.id ?? createdId.current
+            if (id == null) {
+              id = await createPet(input)
+              createdId.current = id
             } else {
-              createPet(input)
+              await updatePet(id, input)
             }
-            setVersion(version + 1)
+            if (photos.length > 0) {
+              await uploadPetPhotos(id, photos)
+            }
+            setVersion((current) => current + 1)
             closeEditor()
           }}
         />
@@ -117,7 +209,12 @@ function ShelterPets() {
         </button>
       </div>
       <section className="cabinet__panel">
-        {pets.length === 0 ? (
+        {actionError && <p className="pets__error">{actionError}</p>}
+        {loadError ? (
+          <p className="pets__empty">{loadError}</p>
+        ) : !loaded ? (
+          <p className="pets__empty">Загрузка...</p>
+        ) : pets.length === 0 ? (
           <p className="pets__empty">Нет питомцев</p>
         ) : (
           <ul className="pets__list">
@@ -151,7 +248,7 @@ function ShelterPets() {
                   </div>
                 </div>
                 <div className="pets__actions" onClick={(event) => event.stopPropagation()}>
-                  <button type="button" onClick={() => adopt(pet.id)}>
+                  <button type="button" disabled={busyId === pet.id} onClick={() => adopt(pet.id)}>
                     Приютили
                   </button>
                   <button type="button" onClick={() => setEditor(pet.id)}>

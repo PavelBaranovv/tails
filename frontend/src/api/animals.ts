@@ -10,6 +10,8 @@ export type AnimalCard = {
   birthYear: number | null
   district: string
   photoUrl: string
+  photoUrls: string[]
+  otherSpecies: string | null
   breed: string | null
   description: string | null
   shelterName: string
@@ -59,128 +61,6 @@ export const AGE_OPTIONS: { label: string; minAge: number | null; maxAge: number
   { label: "Старше 3 лет", minAge: 36, maxAge: null },
 ]
 
-const animals: AnimalCard[] = [
-  {
-    id: 1,
-    name: "Барсик",
-    species: "CAT",
-    sex: "MALE",
-    birthMonth: 5,
-    birthYear: 2024,
-    district: "Центральный",
-    photoUrl: "/photos/cat.jpg",
-    breed: "Британская",
-    description: "Спокойный и дружелюбный кот.",
-    shelterName: "Добрые лапы",
-    phone: "+79991234567",
-    address: "ул. Примерная, 10",
-  },
-  {
-    id: 2,
-    name: "Мурка",
-    species: "CAT",
-    sex: "FEMALE",
-    birthMonth: null,
-    birthYear: null,
-    district: "Василеостровский",
-    photoUrl: "/photos/cat.jpg",
-    breed: null,
-    description: null,
-    shelterName: "Остров надежды",
-    phone: "+79990001122",
-    address: "Средний проспект, 5",
-  },
-  {
-    id: 3,
-    name: "Шарик",
-    species: "DOG",
-    sex: "MALE",
-    birthMonth: 1,
-    birthYear: 2020,
-    district: "Невский",
-    photoUrl: "/photos/dog.jpg",
-    breed: "Дворняжка",
-    description: "Активный пёс, любит прогулки.",
-    shelterName: "Невский дом",
-    phone: "+79997654321",
-    address: "проспект Большевиков, 12",
-  },
-  {
-    id: 4,
-    name: "Рекс",
-    species: "DOG",
-    sex: null,
-    birthMonth: 11,
-    birthYear: 2023,
-    district: "Приморский",
-    photoUrl: "/photos/dog.jpg",
-    breed: null,
-    description: "Спокойно относится к детям.",
-    shelterName: "Приморский приют",
-    phone: "+79991112233",
-    address: "улица Савушкина, 20",
-  },
-  {
-    id: 5,
-    name: "Кеша",
-    species: "PARROT",
-    sex: "MALE",
-    birthMonth: 3,
-    birthYear: 2022,
-    district: "Петроградский",
-    photoUrl: "/photos/parrot.jpg",
-    breed: "Волнистый",
-    description: null,
-    shelterName: "Крыло",
-    phone: "+79995556677",
-    address: "Каменноостровский проспект, 8",
-  },
-  {
-    id: 6,
-    name: "Кузя",
-    species: "OTHER",
-    sex: null,
-    birthMonth: null,
-    birthYear: null,
-    district: "Калининский",
-    photoUrl: "/photos/other.png",
-    breed: null,
-    description: null,
-    shelterName: "Тихий двор",
-    phone: "+79993334455",
-    address: "проспект Науки, 15",
-  },
-  {
-    id: 7,
-    name: "Лайка",
-    species: "DOG",
-    sex: "FEMALE",
-    birthMonth: 8,
-    birthYear: 2025,
-    district: "Московский",
-    photoUrl: "/photos/dog.jpg",
-    breed: "Хаски",
-    description: "Молодая и игривая.",
-    shelterName: "Север",
-    phone: "+79992223344",
-    address: "Московский проспект, 100",
-  },
-  {
-    id: 8,
-    name: "Снежок",
-    species: "CAT",
-    sex: "FEMALE",
-    birthMonth: 2,
-    birthYear: 2019,
-    district: "Пушкинский",
-    photoUrl: "/photos/cat.jpg",
-    breed: "Сибирская",
-    description: "Ласковый кот, привык к дому.",
-    shelterName: "Пушкинский приют",
-    phone: "+79994445566",
-    address: "улица Архитектора Данини, 3",
-  },
-]
 
 export function speciesLabel(species: Species, sex?: Sex | null) {
   if (species === "CAT" && sex === "MALE") {
@@ -226,30 +106,92 @@ export function formatAge(months: number) {
   return `${years} ${yearWord} ${rest} мес.`
 }
 
-export function getAnimals(filters: AnimalFilters) {
-  return animals.filter((animal) => {
-    if (filters.district && animal.district !== filters.district) {
-      return false
-    }
-    if (filters.species && animal.species !== filters.species) {
-      return false
-    }
-    if (filters.minAge != null || filters.maxAge != null) {
-      const age = ageInMonths(animal)
-      if (age == null) {
-        return false
-      }
-      if (filters.minAge != null && age < filters.minAge) {
-        return false
-      }
-      if (filters.maxAge != null && age > filters.maxAge) {
-        return false
-      }
-    }
-    return true
-  })
+type AnimalSummary = {
+  id: number
+  name: string
+  species: Species
+  otherSpecies?: string | null
+  gender?: Sex | null
+  birthMonth?: number | null
+  birthYear?: number | null
+  shelterName?: string | null
+  district?: string | null
+  photoUrl?: string | null
 }
 
-export function getAnimal(id: number) {
-  return animals.find((animal) => animal.id === id) ?? null
+type AnimalDetails = AnimalSummary & {
+  breed?: string | null
+  description?: string | null
+  photos?: { url?: string | null }[] | null
+  shelter?: {
+    name?: string | null
+    phone?: string | null
+    district?: string | null
+    address?: string | null
+  } | null
+}
+
+type AnimalPageResponse = {
+  content: AnimalSummary[]
+}
+
+export async function getAnimals(filters: AnimalFilters) {
+  const params = new URLSearchParams({ status: "AVAILABLE", page: "1", size: "100" })
+  if (filters.district) {
+    params.set("district", filters.district)
+  }
+  if (filters.species) {
+    params.set("species", filters.species)
+  }
+  if (filters.minAge != null) {
+    params.set("minAge", String(filters.minAge))
+  }
+  if (filters.maxAge != null) {
+    params.set("maxAge", String(filters.maxAge))
+  }
+
+  const response = await fetch(`/api/v1/animals?${params}`)
+  if (!response.ok) {
+    throw new Error("Не удалось загрузить питомцев.")
+  }
+  const page = (await response.json()) as AnimalPageResponse
+  return page.content.map(toCard)
+}
+
+export async function getAnimal(id: number) {
+  const response = await fetch(`/api/v1/animals/${id}`)
+  if (response.status === 404) {
+    return null
+  }
+  if (!response.ok) {
+    throw new Error("Не удалось загрузить питомца.")
+  }
+  return toCard((await response.json()) as AnimalDetails)
+}
+
+function toCard(animal: AnimalDetails): AnimalCard {
+  const photoUrls = (animal.photos ?? [])
+    .map((photo) => photo.url)
+    .filter((url): url is string => Boolean(url))
+  if (photoUrls.length === 0 && animal.photoUrl) {
+    photoUrls.push(animal.photoUrl)
+  }
+
+  return {
+    id: animal.id,
+    name: animal.name,
+    species: animal.species,
+    sex: animal.gender ?? null,
+    birthMonth: animal.birthMonth ?? null,
+    birthYear: animal.birthYear ?? null,
+    district: animal.shelter?.district ?? animal.district ?? "",
+    photoUrl: photoUrls[0] ?? "",
+    photoUrls,
+    otherSpecies: animal.otherSpecies ?? null,
+    breed: animal.breed ?? null,
+    description: animal.description ?? null,
+    shelterName: animal.shelter?.name ?? animal.shelterName ?? "",
+    phone: animal.shelter?.phone ?? "",
+    address: animal.shelter?.address ?? "",
+  }
 }

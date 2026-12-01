@@ -1,5 +1,6 @@
+import { useEffect, useState, type ReactNode } from "react"
 import { Link, useLocation, useParams } from "react-router-dom"
-import { ageInMonths, formatAge, getAnimal, sexLabel, speciesLabel } from "../api/animals"
+import { ageInMonths, formatAge, getAnimal, sexLabel, speciesLabel, type AnimalCard } from "../api/animals"
 import SiteHeader from "./SiteHeader.tsx"
 import "./AnimalPage.css"
 
@@ -16,14 +17,37 @@ function AnimalPage() {
       : backTo === "/shelter/pets"
         ? "← Назад к питомцам"
         : "← Назад к каталогу"
-  const animal = getAnimal(Number(params.id))
+  const [animal, setAnimal] = useState<AnimalCard | null>(null)
+  const [missing, setMissing] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    setAnimal(null)
+    setMissing(false)
+    getAnimal(Number(params.id))
+      .then((found) => {
+        if (cancelled) {
+          return
+        }
+        setAnimal(found)
+        setMissing(found == null)
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setMissing(true)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [params.id])
 
   if (!animal) {
     return (
       <div className="catalog-page">
         <SiteHeader />
         <main className="profile">
-          <p>Животное не найдено.</p>
+          <p>{missing ? "Животное не найдено." : "Загрузка..."}</p>
           <Link to={backTo}>{backLabel}</Link>
         </main>
       </div>
@@ -40,12 +64,7 @@ function AnimalPage() {
           {backLabel}
         </Link>
         <div className="profile__top">
-          <div className="profile__gallery">
-            <img className="profile__photo" src={animal.photoUrl} alt={animal.name} />
-            <div className="profile__thumbs">
-              <img src={animal.photoUrl} alt="" />
-            </div>
-          </div>
+          <PhotoGallery key={animal.id} name={animal.name} urls={animal.photoUrls} />
           <section className="profile__card">
             <h1>{animal.name}</h1>
             <dl>
@@ -103,6 +122,61 @@ function AnimalPage() {
           </div>
         </section>
       </main>
+    </div>
+  )
+}
+
+function PhotoGallery({ name, urls }: { name: string; urls: string[] }) {
+  const [index, setIndex] = useState(0)
+  const current = urls[index]
+  const multiple = urls.length > 1
+
+  let photo: ReactNode = <div className="profile__photo" />
+  if (current) {
+    photo = <img className="profile__photo" src={current} alt={name} />
+  }
+
+  return (
+    <div className="profile__gallery">
+      <div className="profile__frame">
+        {photo}
+        {multiple && (
+          <>
+            <button
+              className="profile__nav profile__nav--prev"
+              type="button"
+              aria-label="Предыдущее фото"
+              onClick={() => setIndex((value) => (value - 1 + urls.length) % urls.length)}
+            >
+              ‹
+            </button>
+            <button
+              className="profile__nav profile__nav--next"
+              type="button"
+              aria-label="Следующее фото"
+              onClick={() => setIndex((value) => (value + 1) % urls.length)}
+            >
+              ›
+            </button>
+          </>
+        )}
+      </div>
+      {multiple && (
+        <div className="profile__thumbs">
+          {urls.map((url, photoIndex) => (
+            <button
+              key={`${url}-${photoIndex}`}
+              type="button"
+              className={photoIndex === index ? "is-current" : undefined}
+              aria-label={`Фото ${photoIndex + 1}`}
+              aria-current={photoIndex === index}
+              onClick={() => setIndex(photoIndex)}
+            >
+              <img src={url} alt="" />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
