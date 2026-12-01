@@ -36,6 +36,7 @@ import ru.spbpu.tails.common.repository.AnimalRepository;
 import ru.spbpu.tails.common.repository.ApplicationRepository;
 import ru.spbpu.tails.common.repository.DistrictRepository;
 import ru.spbpu.tails.common.repository.ShelterRepository;
+import ru.spbpu.tails.common.storage.PhotoStorage;
 import ru.spbpu.tails.shelter.dto.request.UpdateShelterProfileRequest;
 import ru.spbpu.tails.shelter.dto.response.ShelterApplicationResponse;
 import ru.spbpu.tails.shelter.dto.response.ShelterPetResponse;
@@ -60,6 +61,9 @@ class ShelterServiceTest {
     @Mock
     private ApplicationRepository applicationRepository;
 
+    @Mock
+    private PhotoStorage photoStorage;
+
     private ShelterService shelterService;
 
     @BeforeEach
@@ -68,7 +72,8 @@ class ShelterServiceTest {
                 shelterRepository,
                 districtRepository,
                 animalRepository,
-                applicationRepository);
+                applicationRepository,
+                photoStorage);
     }
 
     @Test
@@ -297,13 +302,15 @@ class ShelterServiceTest {
                 .thenReturn(Optional.of(shelter));
         when(animalRepository.findShelterPetsByStatus(SHELTER_ID, AnimalStatus.AVAILABLE))
                 .thenReturn(List.of(animal));
+        when(photoStorage.getUrl("pets/main.jpg"))
+                .thenReturn("http://localhost:9000/animal-photos/pets/main.jpg");
 
         List<ShelterPetResponse> pets = shelterService.getPets(principal(), null, null);
 
         assertThat(pets).hasSize(1);
         ShelterPetResponse pet = pets.get(0);
         assertThat(pet.id()).isEqualTo(7L);
-        assertThat(pet.photoKey()).isEqualTo("pets/main.jpg");
+        assertThat(pet.photoKey()).isEqualTo("http://localhost:9000/animal-photos/pets/main.jpg");
         assertThat(pet.species()).isEqualTo(Species.DOG);
         assertThat(pet.speciesOther()).isNull();
         assertThat(pet.name()).isEqualTo("Rex");

@@ -137,8 +137,6 @@ type AnimalDetailsJson = {
   photos?: { url?: string | null }[] | null
 }
 
-const PHOTO_PUBLIC_PREFIX = "http://localhost:9000/animal-photos/"
-
 const STATUSES: PetStatus[] = ["AVAILABLE", "HIDDEN", "ADOPTED"]
 
 export async function listShelterPets(status: PetStatus | "ALL", species: Species | "") {
@@ -290,18 +288,7 @@ function fromDetails(item: AnimalDetailsJson): ShelterPetView {
 }
 
 function photoUrl(photoKey: string | null | undefined) {
-  if (!photoKey) {
-    return []
-  }
-  if (
-    photoKey.startsWith("http://") ||
-    photoKey.startsWith("https://") ||
-    photoKey.startsWith("data:") ||
-    photoKey.startsWith("/")
-  ) {
-    return [photoKey]
-  }
-  return [`${PHOTO_PUBLIC_PREFIX}${photoKey}`]
+  return photoKey ? [photoKey] : []
 }
 
 async function request(url: string, method: string, body?: unknown) {
