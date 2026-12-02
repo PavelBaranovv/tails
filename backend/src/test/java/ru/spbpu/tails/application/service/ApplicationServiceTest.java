@@ -1,4 +1,4 @@
-package ru.spbpu.tails.application;
+package ru.spbpu.tails.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -27,7 +27,6 @@ import ru.spbpu.tails.application.dto.request.UpdateApplicationStatusRequest;
 import ru.spbpu.tails.application.dto.response.ApplicationResponse;
 import ru.spbpu.tails.application.dto.response.CreateApplicationResponse;
 import ru.spbpu.tails.application.dto.response.UpdateApplicationStatusResponse;
-import ru.spbpu.tails.application.service.ApplicationService;
 import ru.spbpu.tails.common.entity.AdoptionApplication;
 import ru.spbpu.tails.common.entity.Animal;
 import ru.spbpu.tails.common.entity.AnimalStatus;
