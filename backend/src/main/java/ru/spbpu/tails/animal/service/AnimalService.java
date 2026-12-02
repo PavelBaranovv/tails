@@ -2,12 +2,15 @@ package ru.spbpu.tails.animal.service;
 
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.transaction.Transactional;
+import java.security.Principal;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.multipart.MultipartFile;
 
 import ru.spbpu.tails.animal.dto.request.AnimalRequest;
@@ -31,6 +34,7 @@ import java.io.InputStream;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -222,11 +226,8 @@ public class AnimalService {
     }
 
     @Transactional
-    public AnimalResponse createAnimal(AnimalRequest request, Long shelterId) {
-
-        // TODO: После реализации авторизации получать приют из данных текущего авторизованного пользователя.
-        Shelter shelter = shelterRepository.findById(shelterId)
-                .orElseThrow(() -> new EntityNotFoundException("Shelter with id " + shelterId + " not found"));
+    public AnimalResponse createAnimal(AnimalRequest request, Principal principal) {
+        Shelter shelter = getAuthenticatedShelter(principal);
 
         Animal animal = new Animal();
 
@@ -246,14 +247,31 @@ public class AnimalService {
         return toResponse(savedAnimal);
     }
 
+    private Shelter getAuthenticatedShelter(Principal principal) {
+        if (principal == null || principal.getName() == null || principal.getName().isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Authentication is required");
+        }
+
+        return shelterRepository.findByEmailIgnoreCase(principal.getName())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "Authenticated account is not a shelter"));
+    }
+
 
     @Transactional
-    public AnimalResponse updateAnimal(Long animalId, AnimalRequest request) {
+    public AnimalResponse updateAnimal(
+            Long animalId,
+            AnimalRequest request,
+            Principal principal
+    ) {
 
         Animal animal = animalRepository.findById(animalId)
                 .orElseThrow(() -> new EntityNotFoundException("Animal with id " + animalId + " not found"));
 
-        // TODO: После реализации авторизации проверить, что животное принадлежит приюту текущего пользователя
+        verifyAnimalOwnership(animal, principal);
 
         animal.setName(request.getName());
         animal.setSpecies(request.getSpecies());
@@ -270,29 +288,44 @@ public class AnimalService {
     }
 
     @Transactional
-    public void deleteAnimal(Long animalId) {
+    public void deleteAnimal(Long animalId, Principal principal) {
 
         Animal animal = animalRepository.findById(animalId)
                 .orElseThrow(() -> new EntityNotFoundException("Animal with id " + animalId + " not found"));
 
-        // TODO: После реализации авторизации проверить, что животное принадлежит приюту текущего пользователя
-        // 403 Forbidden — нет прав на удаление
+        verifyAnimalOwnership(animal, principal);
 
         animalRepository.delete(animal);
     }
 
     @Transactional
-    public AnimalResponse updateAnimalStatus(Long animalId, AnimalStatusRequest request) {
+    public AnimalResponse updateAnimalStatus(
+            Long animalId,
+            AnimalStatusRequest request,
+            Principal principal
+    ) {
 
         Animal animal = animalRepository.findById(animalId)
                 .orElseThrow(() -> new EntityNotFoundException("Animal with id " + animalId + " not found"));
 
-        // TODO: После реализации авторизации проверить, что животное принадлежит приюту текущего пользователя
+        verifyAnimalOwnership(animal, principal);
 
         animal.setStatus(request.getStatus());
 
         Animal updatedAnimal = animalRepository.save(animal);
 
         return toResponse(updatedAnimal);
+    }
+
+    private void verifyAnimalOwnership(Animal animal, Principal principal) {
+        Shelter authenticatedShelter = getAuthenticatedShelter(principal);
+        Shelter animalShelter = animal.getShelter();
+
+        if (animalShelter == null
+                || !Objects.equals(animalShelter.getId(), authenticatedShelter.getId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Animal does not belong to the authenticated shelter");
+        }
     }
 }

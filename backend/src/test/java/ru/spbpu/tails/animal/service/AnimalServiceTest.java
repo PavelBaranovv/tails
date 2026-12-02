@@ -21,6 +21,7 @@ import ru.spbpu.tails.common.entity.Species;
 import ru.spbpu.tails.common.repository.AnimalRepository;
 import ru.spbpu.tails.common.repository.ShelterRepository;
 import jakarta.persistence.EntityNotFoundException;
+import java.security.Principal;
 import java.util.List;
 import java.util.Optional;
 
@@ -48,6 +49,9 @@ class AnimalServiceTest {
         shelter = new Shelter();
         shelter.setId(1L);
         shelter.setName("Приют Добрые лапы");
+        shelter.setEmail("shelter@example.com");
+        lenient().when(shelterRepository.findByEmailIgnoreCase("shelter@example.com"))
+                .thenReturn(Optional.of(shelter));
 
         animal = new Animal();
         animal.setId(1L);
@@ -114,22 +118,20 @@ class AnimalServiceTest {
         request.setBirthYear((short) 2024);
         request.setDescription("Спокойный и дружелюбный кот.");
 
-        when(shelterRepository.findById(1L)).thenReturn(Optional.of(shelter));
-
         when(animalRepository.save(any(Animal.class))).thenAnswer(invocation -> {
                     Animal saved = invocation.getArgument(0);
                     saved.setId(1L);
                     return saved;
                 });
 
-        AnimalResponse result = animalService.createAnimal(request, 1L);
+        AnimalResponse result = animalService.createAnimal(request, shelterPrincipal());
 
         assertNotNull(result);
         assertEquals("Барсик", result.getName());
         assertEquals(Species.CAT, result.getSpecies());
         assertEquals(AnimalStatus.AVAILABLE, result.getStatus());
 
-        verify(shelterRepository).findById(1L);
+        verify(shelterRepository).findByEmailIgnoreCase("shelter@example.com");
         verify(animalRepository).save(any(Animal.class));
     }
 
@@ -139,12 +141,18 @@ class AnimalServiceTest {
         request.setName("Барсик");
         request.setSpecies(Species.CAT);
 
-        when(shelterRepository.findById(100L))
+        when(shelterRepository.findByEmailIgnoreCase("shelter@example.com"))
                 .thenReturn(Optional.empty());
 
-        assertThrows(EntityNotFoundException.class, () -> animalService.createAnimal(request, 100L));
+        assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> animalService.createAnimal(request, shelterPrincipal()));
 
         verify(animalRepository, never()).save(any(Animal.class));
+    }
+
+    private Principal shelterPrincipal() {
+        return () -> "shelter@example.com";
     }
 
     @Test
@@ -162,7 +170,7 @@ class AnimalServiceTest {
         when(animalRepository.save(any(Animal.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        AnimalResponse result = animalService.updateAnimal(1L, request);
+        AnimalResponse result = animalService.updateAnimal(1L, request, shelterPrincipal());
 
         assertNotNull(result);
         assertEquals("Мурзик", result.getName());
@@ -178,7 +186,9 @@ class AnimalServiceTest {
 
         when(animalRepository.findById(100L)).thenReturn(Optional.empty());
 
-        assertThrows(EntityNotFoundException.class, () -> animalService.updateAnimal(100L, request));
+        assertThrows(
+                EntityNotFoundException.class,
+                () -> animalService.updateAnimal(100L, request, shelterPrincipal()));
 
         verify(animalRepository, never()).save(any(Animal.class));
     }
@@ -187,7 +197,7 @@ class AnimalServiceTest {
     void deleteAnimal_shouldDeleteAnimal() {
         when(animalRepository.findById(1L)).thenReturn(Optional.of(animal));
 
-        animalService.deleteAnimal(1L);
+        animalService.deleteAnimal(1L, shelterPrincipal());
 
         verify(animalRepository).findById(1L);
         verify(animalRepository).delete(animal);
@@ -197,7 +207,9 @@ class AnimalServiceTest {
     void deleteAnimal_shouldThrowExceptionWhenAnimalNotFound() {
         when(animalRepository.findById(100L)).thenReturn(Optional.empty());
 
-        assertThrows(EntityNotFoundException.class, () -> animalService.deleteAnimal(100L));
+        assertThrows(
+                EntityNotFoundException.class,
+                () -> animalService.deleteAnimal(100L, shelterPrincipal()));
 
         verify(animalRepository, never()).delete(any(Animal.class));
     }
@@ -211,7 +223,7 @@ class AnimalServiceTest {
         when(animalRepository.save(any(Animal.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        AnimalResponse result = animalService.updateAnimalStatus(1L, request);
+        AnimalResponse result = animalService.updateAnimalStatus(1L, request, shelterPrincipal());
 
         assertNotNull(result);
         assertEquals(AnimalStatus.ADOPTED, result.getStatus());
@@ -228,7 +240,9 @@ class AnimalServiceTest {
 
         when(animalRepository.findById(100L)).thenReturn(Optional.empty());
 
-        assertThrows(EntityNotFoundException.class, () -> animalService.updateAnimalStatus(100L, request));
+        assertThrows(
+                EntityNotFoundException.class,
+                () -> animalService.updateAnimalStatus(100L, request, shelterPrincipal()));
 
         verify(animalRepository, never()).save(any(Animal.class));
     }
