@@ -13,6 +13,7 @@ import ru.spbpu.tails.auth.service.AuthService;
 import ru.spbpu.tails.auth.service.JwtService;
 import ru.spbpu.tails.common.entity.Shelter;
 import ru.spbpu.tails.common.entity.ShelterStatus;
+import ru.spbpu.tails.common.repository.AdminRepository;
 import ru.spbpu.tails.common.repository.ShelterRepository;
 
 import java.util.Optional;
@@ -23,8 +24,15 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
 
-    @Mock ShelterRepository shelterRepository;
-    @Mock PasswordEncoder passwordEncoder;
+    @Mock
+    ShelterRepository shelterRepository;
+
+    @Mock
+    AdminRepository adminRepository;
+
+    @Mock
+    PasswordEncoder passwordEncoder;
+
     @Mock
     JwtService jwtService;
 
@@ -32,12 +40,12 @@ class AuthServiceTest {
     AuthService authService;
 
     private Shelter activeShelter() {
-        Shelter s = new Shelter();
-        s.setId(1L);
-        s.setEmail("shelter@tails.local");
-        s.setPasswordHash("hash");
-        s.setStatus(ShelterStatus.ACTIVE);
-        return s;
+        Shelter shelter = new Shelter();
+        shelter.setId(1L);
+        shelter.setEmail("shelter@tails.local");
+        shelter.setPasswordHash("hash");
+        shelter.setStatus(ShelterStatus.ACTIVE);
+        return shelter;
     }
 
     @Test
@@ -65,6 +73,7 @@ class AuthServiceTest {
     @Test
     void authServiceShouldRejectLoginWhenShelterNotFound() {
         when(shelterRepository.findByEmail("none@tails.local")).thenReturn(Optional.empty());
+        when(adminRepository.findByEmail("none@tails.local")).thenReturn(Optional.empty());
 
         assertThrows(InvalidCredentialsException.class,
                 () -> authService.login(new LoginRequest("none@tails.local", "password123")));

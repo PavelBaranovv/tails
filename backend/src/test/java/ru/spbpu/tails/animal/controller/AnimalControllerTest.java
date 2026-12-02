@@ -3,8 +3,9 @@ package ru.spbpu.tails.animal.controller;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -18,29 +19,35 @@ import ru.spbpu.tails.animal.dto.response.AnimalPhotoResponse;
 import ru.spbpu.tails.animal.dto.response.AnimalResponse;
 import ru.spbpu.tails.animal.dto.response.AnimalSummaryResponse;
 import ru.spbpu.tails.animal.service.AnimalService;
-import ru.spbpu.tails.auth.service.JwtService;
+import ru.spbpu.tails.auth.JwtAuthenticationFilter;
+import ru.spbpu.tails.auth.SecurityConfig;
 import ru.spbpu.tails.common.entity.AnimalStatus;
 import ru.spbpu.tails.common.entity.Gender;
 import ru.spbpu.tails.common.entity.Species;
 
+import java.security.Principal;
 import java.util.List;
 
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest(controllers = AnimalController.class)
-@Import(AnimalController.class)
+@WebMvcTest(controllers = AnimalController.class, excludeFilters = {
+        @org.springframework.context.annotation.ComponentScan.Filter(
+                type = FilterType.ASSIGNABLE_TYPE,
+                classes = {SecurityConfig.class, JwtAuthenticationFilter.class})
+})
+@AutoConfigureMockMvc(addFilters = false)
 class AnimalControllerTest {
+
+    private static final String SHELTER_EMAIL = "shelter@example.com";
 
     @Autowired
     private MockMvc mockMvc;
 
     @MockitoBean
     private AnimalService animalService;
-
-    @MockitoBean
-    private JwtService jwtService;
 
     private AnimalResponse animalResponse;
     private AnimalSummaryResponse animalSummaryResponse;
@@ -65,7 +72,6 @@ class AnimalControllerTest {
     @Test
     void getAnimals_shouldReturnAnimals() throws Exception {
         Page<AnimalSummaryResponse> page = new PageImpl<>(List.of(animalSummaryResponse), PageRequest.of(0, 10), 1);
-
         when(animalService.getAnimals(null, null, null, null, null, 1, 10)).thenReturn(page);
 
         mockMvc.perform(get("/api/v1/animals"))
@@ -80,11 +86,8 @@ class AnimalControllerTest {
 
     @Test
     void getAnimals_shouldPassFiltersAndPagination() throws Exception {
-        Page<AnimalSummaryResponse> page = new PageImpl<>(
-                List.of(animalSummaryResponse), PageRequest.of(1, 5), 1);
-
-        when(animalService.getAnimals(
-                "Центральный", Species.CAT, 1, 5, AnimalStatus.AVAILABLE, 2, 5)).thenReturn(page);
+        Page<AnimalSummaryResponse> page = new PageImpl<>(List.of(animalSummaryResponse), PageRequest.of(1, 5), 1);
+        when(animalService.getAnimals("Центральный", Species.CAT, 1, 5, AnimalStatus.AVAILABLE, 2, 5)).thenReturn(page);
 
         mockMvc.perform(get("/api/v1/animals")
                         .param("district", "Центральный")
@@ -116,7 +119,7 @@ class AnimalControllerTest {
 
     @Test
     void createAnimal_shouldReturnCreated() throws Exception {
-        when(animalService.createAnimal(any(AnimalRequest.class), eq(1L))).thenReturn(animalResponse);
+        when(animalService.createAnimal(any(AnimalRequest.class), any(Principal.class))).thenReturn(animalResponse);
 
         String body = """
                 {
@@ -131,14 +134,14 @@ class AnimalControllerTest {
                 """;
 
         mockMvc.perform(post("/api/v1/animals")
-                        .param("shelterId", "1")
+                        .principal(() -> SHELTER_EMAIL)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.name").value("Барсик"));
 
-        verify(animalService).createAnimal(any(AnimalRequest.class), eq(1L));
+        verify(animalService).createAnimal(any(AnimalRequest.class), argThat(principal -> principal != null && SHELTER_EMAIL.equals(principal.getName())));
     }
 
     @Test
@@ -151,7 +154,6 @@ class AnimalControllerTest {
                 """;
 
         mockMvc.perform(post("/api/v1/animals")
-                        .param("shelterId", "1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isBadRequest());
@@ -164,9 +166,7 @@ class AnimalControllerTest {
         AnimalPhotoResponse photoResponse = new AnimalPhotoResponse();
         photoResponse.setUrl("http://localhost:9000/animal-photos/animals/1/cat.jpg");
 
-        MockMultipartFile file = new MockMultipartFile(
-                "file", "cat.jpg", "image/jpeg", new byte[]{1, 2, 3});
-
+        MockMultipartFile file = new MockMultipartFile("file", "cat.jpg", "image/jpeg", new byte[]{1, 2, 3});
         when(animalService.uploadPhoto(1L, file)).thenReturn(photoResponse);
 
         mockMvc.perform(multipart("/api/v1/animals/1/photos").file(file))
@@ -178,8 +178,7 @@ class AnimalControllerTest {
 
     @Test
     void updateAnimal_shouldReturnUpdatedAnimal() throws Exception {
-        when(animalService.updateAnimal(eq(1L), any(AnimalRequest.class))).thenReturn(animalResponse);
-
+        when(animalService.updateAnimal(eq(1L), any(AnimalRequest.class), any(Principal.class))).thenReturn(animalResponse);
         String body = """
                 {
                     "name": "Барсик",
@@ -191,29 +190,29 @@ class AnimalControllerTest {
                 """;
 
         mockMvc.perform(put("/api/v1/animals/1")
+                        .principal(() -> SHELTER_EMAIL)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.name").value("Барсик"));
 
-        verify(animalService).updateAnimal(eq(1L), any(AnimalRequest.class));
+        verify(animalService).updateAnimal(eq(1L), any(AnimalRequest.class), argThat(principal -> principal != null && SHELTER_EMAIL.equals(principal.getName())));
     }
 
     @Test
     void deleteAnimal_shouldReturnNoContent() throws Exception {
-        doNothing().when(animalService).deleteAnimal(1L);
-
-        mockMvc.perform(delete("/api/v1/animals/1"))
+        mockMvc.perform(delete("/api/v1/animals/1")
+                        .principal(() -> SHELTER_EMAIL))
                 .andExpect(status().isNoContent())
                 .andExpect(content().string(""));
 
-        verify(animalService).deleteAnimal(1L);
+        verify(animalService).deleteAnimal(eq(1L), argThat(principal -> principal != null && SHELTER_EMAIL.equals(principal.getName())));
     }
 
     @Test
     void updateAnimalStatus_shouldReturnUpdatedAnimal() throws Exception {
-        when(animalService.updateAnimalStatus(eq(1L), any(AnimalStatusRequest.class))).thenReturn(animalResponse);
+        when(animalService.updateAnimalStatus(eq(1L), any(AnimalStatusRequest.class), any(Principal.class))).thenReturn(animalResponse);
 
         String body = """
                 {
@@ -222,13 +221,14 @@ class AnimalControllerTest {
                 """;
 
         mockMvc.perform(patch("/api/v1/animals/1/status")
+                        .principal(() -> SHELTER_EMAIL)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.status").value("AVAILABLE"));
 
-        verify(animalService).updateAnimalStatus(eq(1L), any(AnimalStatusRequest.class));
+        verify(animalService).updateAnimalStatus(eq(1L), any(AnimalStatusRequest.class), argThat(principal -> principal != null && SHELTER_EMAIL.equals(principal.getName())));
     }
 
     @Test
