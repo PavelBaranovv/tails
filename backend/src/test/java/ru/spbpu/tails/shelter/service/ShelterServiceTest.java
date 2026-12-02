@@ -1,4 +1,4 @@
-package ru.spbpu.tails.shelter;
+package ru.spbpu.tails.shelter.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -41,7 +41,6 @@ import ru.spbpu.tails.shelter.dto.request.UpdateShelterProfileRequest;
 import ru.spbpu.tails.shelter.dto.response.ShelterApplicationResponse;
 import ru.spbpu.tails.shelter.dto.response.ShelterPetResponse;
 import ru.spbpu.tails.shelter.dto.response.ShelterProfileResponse;
-import ru.spbpu.tails.shelter.service.ShelterService;
 
 @ExtendWith(MockitoExtension.class)
 class ShelterServiceTest {
