@@ -50,49 +50,48 @@ public class AuthService {
 
     public LoginResponse login(LoginRequest request) {
         String email = request.email().trim().toLowerCase(Locale.ROOT);
+        String password = request.password();
 
-        // 1. Сначала ищем приют
         Optional<Shelter> shelterOpt = shelterRepository.findByEmail(email);
-
         if (shelterOpt.isPresent()) {
-            Shelter shelter = shelterOpt.get();
-
-            if (!passwordEncoder.matches(request.password(), shelter.getPasswordHash())) {
-                throw new InvalidCredentialsException();
-            }
-
-            if (shelter.getStatus() != ShelterStatus.ACTIVE) {
-                throw new InvalidCredentialsException();
-            }
-
-            String token = jwtService.generateToken(
-                    shelter.getId(),
-                    shelter.getEmail(),
-                    "SHELTER"
-            );
-            return new LoginResponse(token);
+            return loginShelter(shelterOpt.get(), password);
         }
 
-        // 2. Если приюта нет — ищем администратора
         Optional<Admin> adminOpt = adminRepository.findByEmail(email);
-
         if (adminOpt.isPresent()) {
-            Admin admin = adminOpt.get();
-
-            if (!passwordEncoder.matches(request.password(), admin.getPasswordHash())) {
-                throw new InvalidCredentialsException();
-            }
-
-            String token = jwtService.generateToken(
-                    admin.getId(),
-                    admin.getEmail(),
-                    "ADMIN"
-            );
-            return new LoginResponse(token);
+            return loginAdmin(adminOpt.get(), password);
         }
 
-        // 3. Никого не нашли — ошибка авторизации
         throw new InvalidCredentialsException();
+    }
+
+    private LoginResponse loginShelter(Shelter shelter, String password) {
+        if (!passwordEncoder.matches(password, shelter.getPasswordHash())) {
+            throw new InvalidCredentialsException();
+        }
+        if (shelter.getStatus() != ShelterStatus.ACTIVE) {
+            throw new InvalidCredentialsException();
+        }
+
+        String token = jwtService.generateToken(
+                shelter.getId(),
+                shelter.getEmail(),
+                "SHELTER"
+        );
+        return new LoginResponse(token);
+    }
+
+    private LoginResponse loginAdmin(Admin admin, String password) {
+        if (!passwordEncoder.matches(password, admin.getPasswordHash())) {
+            throw new InvalidCredentialsException();
+        }
+
+        String token = jwtService.generateToken(
+                admin.getId(),
+                admin.getEmail(),
+                "ADMIN"
+        );
+        return new LoginResponse(token);
     }
 
     @Transactional
