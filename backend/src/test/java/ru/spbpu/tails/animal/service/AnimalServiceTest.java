@@ -1,5 +1,9 @@
 package ru.spbpu.tails.animal.service;
 
+import jakarta.persistence.EntityNotFoundException;
+import java.security.Principal;
+import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -11,10 +15,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 import ru.spbpu.tails.animal.dto.request.AnimalRequest;
-import ru.spbpu.tails.animal.dto.response.AnimalResponse;
 import ru.spbpu.tails.animal.dto.request.AnimalStatusRequest;
 import ru.spbpu.tails.animal.dto.response.AnimalPhotoResponse;
+import ru.spbpu.tails.animal.dto.response.AnimalResponse;
 import ru.spbpu.tails.animal.dto.response.AnimalSummaryResponse;
 import ru.spbpu.tails.common.entity.Animal;
 import ru.spbpu.tails.common.entity.AnimalPhoto;
@@ -26,9 +31,6 @@ import ru.spbpu.tails.common.repository.AnimalPhotoRepository;
 import ru.spbpu.tails.common.repository.AnimalRepository;
 import ru.spbpu.tails.common.repository.ShelterRepository;
 import ru.spbpu.tails.common.storage.PhotoStorage;
-import jakarta.persistence.EntityNotFoundException;
-import java.util.List;
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -60,6 +62,9 @@ class AnimalServiceTest {
         shelter = new Shelter();
         shelter.setId(1L);
         shelter.setName("Приют Добрые лапы");
+        shelter.setEmail("shelter@example.com");
+
+        lenient().when(shelterRepository.findByEmailIgnoreCase("shelter@example.com")).thenReturn(Optional.of(shelter));
 
         animal = new Animal();
         animal.setId(1L);
@@ -72,6 +77,22 @@ class AnimalServiceTest {
         animal.setBirthYear((short) 2024);
         animal.setDescription("Спокойный и дружелюбный кот.");
         animal.setStatus(AnimalStatus.AVAILABLE);
+    }
+
+    private Principal shelterPrincipal() {
+        return () -> "shelter@example.com";
+    }
+
+    private AnimalRequest createAnimalRequest() {
+        AnimalRequest request = new AnimalRequest();
+        request.setName("Барсик");
+        request.setSpecies(Species.CAT);
+        request.setBreed("Британская");
+        request.setGender(Gender.MALE);
+        request.setBirthMonth((short) 5);
+        request.setBirthYear((short) 2024);
+        request.setDescription("Спокойный и дружелюбный кот.");
+        return request;
     }
 
     @Test
@@ -99,7 +120,8 @@ class AnimalServiceTest {
         photo.setObjectKey("animals/1/cat.jpg");
         photo.setMain(true);
 
-        when(animalRepository.findAllWithFilters(isNull(), isNull(), isNull(), isNull(), isNull(), any(PageRequest.class))).thenReturn(animalPage);
+        when(animalRepository.findAllWithFilters(isNull(), isNull(), isNull(), isNull(), isNull(), any(PageRequest.class)))
+                .thenReturn(animalPage);
         when(animalPhotoRepository.findByAnimalIdInAndMainTrue(List.of(1L))).thenReturn(List.of(photo));
         when(photoStorage.getUrl("animals/1/cat.jpg")).thenReturn("http://localhost:9000/animal-photos/animals/1/cat.jpg");
 
@@ -115,7 +137,8 @@ class AnimalServiceTest {
     void getAnimals_shouldReturnAnimalsWithoutMainPhoto() {
         Page<Animal> animalPage = new PageImpl<>(List.of(animal));
 
-        when(animalRepository.findAllWithFilters(isNull(), isNull(), isNull(), isNull(), isNull(), any(PageRequest.class))).thenReturn(animalPage);
+        when(animalRepository.findAllWithFilters(isNull(), isNull(), isNull(), isNull(), isNull(), any(PageRequest.class)))
+                .thenReturn(animalPage);
         when(animalPhotoRepository.findByAnimalIdInAndMainTrue(List.of(1L))).thenReturn(List.of());
 
         Page<AnimalSummaryResponse> result = animalService.getAnimals(null, null, null, null, null, 1, 10);
@@ -130,7 +153,8 @@ class AnimalServiceTest {
     void getAnimals_shouldReturnEmptyPage() {
         Page<Animal> animalPage = new PageImpl<>(List.of());
 
-        when(animalRepository.findAllWithFilters(isNull(), isNull(), isNull(), isNull(), isNull(), any(PageRequest.class))).thenReturn(animalPage);
+        when(animalRepository.findAllWithFilters(isNull(), isNull(), isNull(), isNull(), isNull(), any(PageRequest.class)))
+                .thenReturn(animalPage);
 
         Page<AnimalSummaryResponse> result = animalService.getAnimals(null, null, null, null, null, 1, 10);
 
@@ -144,7 +168,8 @@ class AnimalServiceTest {
     void getAnimals_shouldTrimDistrict() {
         Page<Animal> animalPage = new PageImpl<>(List.of(animal));
 
-        when(animalRepository.findAllWithFilters(eq("Центральный"), isNull(), isNull(), isNull(), isNull(), any(PageRequest.class))).thenReturn(animalPage);
+        when(animalRepository.findAllWithFilters(eq("Центральный"), isNull(), isNull(), isNull(), isNull(), any(PageRequest.class)))
+                .thenReturn(animalPage);
 
         animalService.getAnimals(" Центральный ", null, null, null, null, 1, 10);
 
@@ -155,7 +180,8 @@ class AnimalServiceTest {
     void getAnimals_shouldTreatBlankDistrictAsNull() {
         Page<Animal> animalPage = new PageImpl<>(List.of(animal));
 
-        when(animalRepository.findAllWithFilters(isNull(), isNull(), isNull(), isNull(), isNull(), any(PageRequest.class))).thenReturn(animalPage);
+        when(animalRepository.findAllWithFilters(isNull(), isNull(), isNull(), isNull(), isNull(), any(PageRequest.class)))
+                .thenReturn(animalPage);
 
         animalService.getAnimals("   ", null, null, null, null, 1, 10);
 
@@ -224,16 +250,7 @@ class AnimalServiceTest {
 
     @Test
     void createAnimal_shouldSaveAndReturnAnimal() {
-        AnimalRequest request = new AnimalRequest();
-        request.setName("Барсик");
-        request.setSpecies(Species.CAT);
-        request.setBreed("Британская");
-        request.setGender(Gender.MALE);
-        request.setBirthMonth((short) 5);
-        request.setBirthYear((short) 2024);
-        request.setDescription("Спокойный и дружелюбный кот.");
-
-        when(shelterRepository.findById(1L)).thenReturn(Optional.of(shelter));
+        AnimalRequest request = createAnimalRequest();
 
         when(animalRepository.save(any(Animal.class))).thenAnswer(invocation -> {
             Animal saved = invocation.getArgument(0);
@@ -241,46 +258,62 @@ class AnimalServiceTest {
             return saved;
         });
 
-        AnimalResponse result = animalService.createAnimal(request, 1L);
+        AnimalResponse result = animalService.createAnimal(request, shelterPrincipal());
 
         assertNotNull(result);
         assertEquals("Барсик", result.getName());
         assertEquals(Species.CAT, result.getSpecies());
         assertEquals(AnimalStatus.AVAILABLE, result.getStatus());
 
-        verify(shelterRepository).findById(1L);
+        verify(shelterRepository).findByEmailIgnoreCase("shelter@example.com");
         verify(animalRepository).save(any(Animal.class));
     }
 
     @Test
     void createAnimal_shouldThrowExceptionWhenShelterNotFound() {
-        AnimalRequest request = new AnimalRequest();
-        request.setName("Барсик");
-        request.setSpecies(Species.CAT);
+        AnimalRequest request = createAnimalRequest();
 
-        when(shelterRepository.findById(100L)).thenReturn(Optional.empty());
+        when(shelterRepository.findByEmailIgnoreCase("shelter@example.com")).thenReturn(Optional.empty());
 
-        assertThrows(EntityNotFoundException.class, () -> animalService.createAnimal(request, 100L));
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> animalService.createAnimal(request, shelterPrincipal()));
 
+        assertEquals(403, exception.getStatusCode().value());
         verify(animalRepository, never()).save(any(Animal.class));
     }
 
     @Test
+    void createAnimal_shouldThrowExceptionWhenPrincipalIsNull() {
+        assertThrows(ResponseStatusException.class,
+                () -> animalService.createAnimal(createAnimalRequest(), null));
+
+        verifyNoInteractions(shelterRepository, animalRepository);
+    }
+
+    @Test
+    void createAnimal_shouldThrowExceptionWhenPrincipalNameIsBlank() {
+        Principal principal = () -> "   ";
+
+        assertThrows(ResponseStatusException.class,
+                () -> animalService.createAnimal(createAnimalRequest(), principal));
+
+        verifyNoInteractions(shelterRepository, animalRepository);
+    }
+
+    @Test
     void updateAnimal_shouldUpdateAndReturnAnimal() {
-        AnimalRequest request = new AnimalRequest();
+        AnimalRequest request = createAnimalRequest();
         request.setName("Мурзик");
-        request.setSpecies(Species.CAT);
         request.setBreed("Дворовый");
-        request.setGender(Gender.MALE);
         request.setBirthMonth((short) 3);
         request.setBirthYear((short) 2023);
         request.setDescription("Активный и добрый кот.");
 
         when(animalRepository.findById(1L)).thenReturn(Optional.of(animal));
-        when(animalRepository.save(any(Animal.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(animalRepository.save(any(Animal.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(animalPhotoRepository.findByAnimalIdOrderBySortOrderAscIdAsc(1L)).thenReturn(List.of());
 
-        AnimalResponse result = animalService.updateAnimal(1L, request);
+        AnimalResponse result = animalService.updateAnimal(1L, request, shelterPrincipal());
 
         assertNotNull(result);
         assertEquals("Мурзик", result.getName());
@@ -292,12 +325,26 @@ class AnimalServiceTest {
 
     @Test
     void updateAnimal_shouldThrowExceptionWhenAnimalNotFound() {
-        AnimalRequest request = new AnimalRequest();
-
         when(animalRepository.findById(100L)).thenReturn(Optional.empty());
 
-        assertThrows(EntityNotFoundException.class, () -> animalService.updateAnimal(100L, request));
+        assertThrows(EntityNotFoundException.class,
+                () -> animalService.updateAnimal(100L, createAnimalRequest(), shelterPrincipal()));
 
+        verify(animalRepository, never()).save(any(Animal.class));
+    }
+
+    @Test
+    void updateAnimal_shouldRejectAnimalBelongingToAnotherShelter() {
+        Shelter anotherShelter = new Shelter();
+        anotherShelter.setId(2L);
+        animal.setShelter(anotherShelter);
+
+        when(animalRepository.findById(1L)).thenReturn(Optional.of(animal));
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> animalService.updateAnimal(1L, createAnimalRequest(), shelterPrincipal()));
+
+        assertEquals(403, exception.getStatusCode().value());
         verify(animalRepository, never()).save(any(Animal.class));
     }
 
@@ -305,7 +352,7 @@ class AnimalServiceTest {
     void deleteAnimal_shouldDeleteAnimal() {
         when(animalRepository.findById(1L)).thenReturn(Optional.of(animal));
 
-        animalService.deleteAnimal(1L);
+        animalService.deleteAnimal(1L, shelterPrincipal());
 
         verify(animalRepository).findById(1L);
         verify(animalRepository).delete(animal);
@@ -315,7 +362,21 @@ class AnimalServiceTest {
     void deleteAnimal_shouldThrowExceptionWhenAnimalNotFound() {
         when(animalRepository.findById(100L)).thenReturn(Optional.empty());
 
-        assertThrows(EntityNotFoundException.class, () -> animalService.deleteAnimal(100L));
+        assertThrows(EntityNotFoundException.class,
+                () -> animalService.deleteAnimal(100L, shelterPrincipal()));
+
+        verify(animalRepository, never()).delete(any(Animal.class));
+    }
+
+    @Test
+    void deleteAnimal_shouldRejectAnimalBelongingToAnotherShelter() {
+        Shelter anotherShelter = new Shelter();
+        anotherShelter.setId(2L);
+        animal.setShelter(anotherShelter);
+
+        when(animalRepository.findById(1L)).thenReturn(Optional.of(animal));
+
+        assertThrows(ResponseStatusException.class, () -> animalService.deleteAnimal(1L, shelterPrincipal()));
 
         verify(animalRepository, never()).delete(any(Animal.class));
     }
@@ -326,10 +387,10 @@ class AnimalServiceTest {
         request.setStatus(AnimalStatus.ADOPTED);
 
         when(animalRepository.findById(1L)).thenReturn(Optional.of(animal));
-        when(animalRepository.save(any(Animal.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(animalRepository.save(any(Animal.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(animalPhotoRepository.findByAnimalIdOrderBySortOrderAscIdAsc(1L)).thenReturn(List.of());
 
-        AnimalResponse result = animalService.updateAnimalStatus(1L, request);
+        AnimalResponse result = animalService.updateAnimalStatus(1L, request, shelterPrincipal());
 
         assertNotNull(result);
         assertEquals(AnimalStatus.ADOPTED, result.getStatus());
@@ -346,7 +407,25 @@ class AnimalServiceTest {
 
         when(animalRepository.findById(100L)).thenReturn(Optional.empty());
 
-        assertThrows(EntityNotFoundException.class, () -> animalService.updateAnimalStatus(100L, request));
+        assertThrows(EntityNotFoundException.class,
+                () -> animalService.updateAnimalStatus(100L, request, shelterPrincipal()));
+
+        verify(animalRepository, never()).save(any(Animal.class));
+    }
+
+    @Test
+    void updateAnimalStatus_shouldRejectAnimalBelongingToAnotherShelter() {
+        Shelter anotherShelter = new Shelter();
+        anotherShelter.setId(2L);
+        animal.setShelter(anotherShelter);
+
+        AnimalStatusRequest request = new AnimalStatusRequest();
+        request.setStatus(AnimalStatus.ADOPTED);
+
+        when(animalRepository.findById(1L)).thenReturn(Optional.of(animal));
+
+        assertThrows(ResponseStatusException.class,
+                () -> animalService.updateAnimalStatus(1L, request, shelterPrincipal()));
 
         verify(animalRepository, never()).save(any(Animal.class));
     }
@@ -358,12 +437,12 @@ class AnimalServiceTest {
         when(animalRepository.findById(1L)).thenReturn(Optional.of(animal));
         when(animalPhotoRepository.findByAnimalIdOrderBySortOrderAscIdAsc(1L)).thenReturn(List.of());
         when(animalPhotoRepository.save(any(AnimalPhoto.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(photoStorage.getUrl(anyString())).thenReturn("http://localhost:9000/animal-photos/cat.jpg");
+        when(photoStorage.getUrl(anyString())).thenReturn("photo-url");
 
         AnimalPhotoResponse result = animalService.uploadPhoto(1L, file);
 
         assertNotNull(result);
-        assertEquals("http://localhost:9000/animal-photos/cat.jpg", result.getUrl());
+        assertEquals("photo-url", result.getUrl());
 
         ArgumentCaptor<AnimalPhoto> photoCaptor = ArgumentCaptor.forClass(AnimalPhoto.class);
         verify(animalPhotoRepository).save(photoCaptor.capture());

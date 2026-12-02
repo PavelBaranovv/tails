@@ -1,6 +1,7 @@
 package ru.spbpu.tails.animal.controller;
 
 import jakarta.validation.Valid;
+import java.security.Principal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
@@ -46,10 +47,9 @@ public class AnimalController {
     @PostMapping
     public ResponseEntity<AnimalResponse> createAnimal(
             @Valid @RequestBody AnimalRequest request,
-            // TODO: Удалить shelterId после реализации авторизации
-            @RequestParam Long shelterId
+            Principal principal
     ) {
-        AnimalResponse response = animalService.createAnimal(request, shelterId);
+        AnimalResponse response = animalService.createAnimal(request, principal);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
@@ -67,22 +67,27 @@ public class AnimalController {
     @PutMapping("/{animalId}")
     public AnimalResponse updateAnimal(
             @PathVariable Long animalId,
-            @Valid @RequestBody AnimalRequest request
+            @Valid @RequestBody AnimalRequest request,
+            Principal principal
     ) {
-        return animalService.updateAnimal(animalId, request);
+        return animalService.updateAnimal(animalId, request, principal);
     }
 
     @DeleteMapping("/{animalId}")
-    public ResponseEntity<Void> deleteAnimal(@PathVariable Long animalId) {
-        animalService.deleteAnimal(animalId);
+    public ResponseEntity<Void> deleteAnimal(
+            @PathVariable Long animalId,
+            Principal principal
+    ) {
+        animalService.deleteAnimal(animalId, principal);
         return ResponseEntity.noContent().build();
     }
 
     @PatchMapping("/{animalId}/status")
     public AnimalResponse updateAnimalStatus(
             @PathVariable Long animalId,
-            @Valid @RequestBody AnimalStatusRequest request
+            @Valid @RequestBody AnimalStatusRequest request,
+            Principal principal
     ) {
-        return animalService.updateAnimalStatus(animalId, request);
+        return animalService.updateAnimalStatus(animalId, request, principal);
     }
 }
