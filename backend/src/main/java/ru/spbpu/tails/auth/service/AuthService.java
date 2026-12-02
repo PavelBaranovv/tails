@@ -1,6 +1,7 @@
 package ru.spbpu.tails.auth.service;
 
 import java.util.Locale;
+import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -11,11 +12,13 @@ import ru.spbpu.tails.auth.dto.response.LoginResponse;
 import ru.spbpu.tails.auth.dto.request.RegisterShelterRequest;
 import ru.spbpu.tails.auth.dto.response.RegisterShelterResponse;
 import ru.spbpu.tails.auth.exception.InvalidCredentialsException;
+import ru.spbpu.tails.common.entity.Admin;
 import ru.spbpu.tails.common.entity.District;
 import ru.spbpu.tails.common.entity.RegistrationStatus;
 import ru.spbpu.tails.common.entity.Shelter;
 import ru.spbpu.tails.common.entity.ShelterRegistrationRequest;
 import ru.spbpu.tails.common.entity.ShelterStatus;
+import ru.spbpu.tails.common.repository.AdminRepository;
 import ru.spbpu.tails.common.repository.DistrictRepository;
 import ru.spbpu.tails.common.repository.ShelterRegistrationRequestRepository;
 import ru.spbpu.tails.common.repository.ShelterRepository;
@@ -28,38 +31,68 @@ public class AuthService {
     private final DistrictRepository districtRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final AdminRepository adminRepository;
 
     public AuthService(
             ShelterRepository shelterRepository,
             ShelterRegistrationRequestRepository registrationRequestRepository,
             DistrictRepository districtRepository,
             PasswordEncoder passwordEncoder,
-            JwtService jwtService) {
+            JwtService jwtService,
+            AdminRepository adminRepository) {
         this.shelterRepository = shelterRepository;
         this.registrationRequestRepository = registrationRequestRepository;
         this.districtRepository = districtRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.adminRepository = adminRepository;
     }
 
     public LoginResponse login(LoginRequest request) {
-        Shelter shelter = shelterRepository.findByEmail(request.email())
-                .orElseThrow(InvalidCredentialsException::new);
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
 
-        if (!passwordEncoder.matches(request.password(), shelter.getPasswordHash())) {
-            throw new InvalidCredentialsException();
+        // 1. Сначала ищем приют
+        Optional<Shelter> shelterOpt = shelterRepository.findByEmail(email);
+
+        if (shelterOpt.isPresent()) {
+            Shelter shelter = shelterOpt.get();
+
+            if (!passwordEncoder.matches(request.password(), shelter.getPasswordHash())) {
+                throw new InvalidCredentialsException();
+            }
+
+            if (shelter.getStatus() != ShelterStatus.ACTIVE) {
+                throw new InvalidCredentialsException();
+            }
+
+            String token = jwtService.generateToken(
+                    shelter.getId(),
+                    shelter.getEmail(),
+                    "SHELTER"
+            );
+            return new LoginResponse(token);
         }
 
-        if (shelter.getStatus() != ShelterStatus.ACTIVE) {
-            throw new InvalidCredentialsException();
+        // 2. Если приюта нет — ищем администратора
+        Optional<Admin> adminOpt = adminRepository.findByEmail(email);
+
+        if (adminOpt.isPresent()) {
+            Admin admin = adminOpt.get();
+
+            if (!passwordEncoder.matches(request.password(), admin.getPasswordHash())) {
+                throw new InvalidCredentialsException();
+            }
+
+            String token = jwtService.generateToken(
+                    admin.getId(),
+                    admin.getEmail(),
+                    "ADMIN"
+            );
+            return new LoginResponse(token);
         }
 
-        String token = jwtService.generateToken(
-                shelter.getId(),
-                shelter.getEmail(),
-                "SHELTER"
-        );
-        return new LoginResponse(token);
+        // 3. Никого не нашли — ошибка авторизации
+        throw new InvalidCredentialsException();
     }
 
     @Transactional
